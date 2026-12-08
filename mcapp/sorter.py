@@ -1,4 +1,4 @@
-"""Tri automatique des pièces jointes dans une main courante."""
+"""Automatic sorting of attachments inside a logbook."""
 
 import datetime as dt
 import shutil
@@ -19,7 +19,7 @@ def classify(path):
     for category, exts in CATEGORIES.items():
         if ext in exts:
             return category
-    return "autres"
+    return "others"
 
 
 def _unique_dest(folder, name):
@@ -32,21 +32,21 @@ def _unique_dest(folder, name):
     return dest
 
 
-def attach_file(mc_dir, src):
-    """Copie une pièce jointe dans la bonne destination. Renvoie le chemin créé."""
-    mc_dir = Path(mc_dir)
+def attach_file(logbook_dir, src):
+    """Copy an attachment to its sorted destination. Returns the created path."""
+    logbook_dir = Path(logbook_dir)
     src = Path(src)
     if not src.is_file():
-        raise FileNotFoundError(f"Fichier introuvable : {src}")
+        raise FileNotFoundError(f"File not found: {src}")
     category = classify(src)
     if category == "commandes":
-        dest = mc_dir / config.COMMANDS_FILENAME
+        dest = logbook_dir / config.COMMANDS_FILENAME
         content = src.read_text(encoding="utf-8", errors="replace")
         stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
         with open(dest, "a", encoding="utf-8") as handle:
             handle.write(f"\n\n===== {src.name} ({stamp}) =====\n{content}\n")
         return dest
-    folder = mc_dir / category
+    folder = logbook_dir / category
     folder.mkdir(exist_ok=True)
     dest = _unique_dest(folder, src.name)
     shutil.copy2(src, dest)

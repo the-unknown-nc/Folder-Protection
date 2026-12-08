@@ -1,8 +1,8 @@
-# Mains Courantes & Projets
+# Logbooks & Projects
 
-Application desktop pour **Kali Linux** : gestion de mains courantes et de projets,
-dossiers mensuels automatiques, tri automatique des pièces jointes, IA locale en
-lecture seule, sauvegarde chiffrée et panneau d'administration.
+Desktop application for **Kali Linux**: logbook and project management,
+automatic monthly folders, automatic attachment sorting, local read-only AI,
+encrypted backup and admin panel.
 
 ## Installation
 
@@ -10,137 +10,134 @@ lecture seule, sauvegarde chiffrée et panneau d'administration.
 ./install.sh
 ```
 
-Le script installe les dépendances Python (`cryptography`, `requests`) et
-`python3-tk`, puis crée les dossiers :
+The script installs the Python dependencies (`cryptography`, `requests`) and
+`python3-tk`, then creates the folders:
 
-- `~/Desktop/Important` — toutes les données de l'application
-- `~/Documents/Backsave` — sauvegardes chiffrées
+- `~/Desktop/Important` — all application data
+- `~/Documents/Backsave` — encrypted backups
 
-### IA locale (optionnel mais recommandé)
+### Local AI (optional but recommended)
 
 ```bash
 curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen3:4b
 ```
 
-L'application utilise le modèle standard **Qwen 3** via Ollama. La variante
-« abliterated » (censure sécurité retirée) n'est volontairement pas incluse.
+The application uses the standard **Qwen 3** model through Ollama. The
+"abliterated" variant (safety tuning removed) is deliberately not included.
 
-## Lancement
+## Running
 
 ```bash
 ./lancer.sh
 ```
 
-## Fonctionnement
+## How it works
 
-### Dossiers mensuels automatiques
+### Automatic monthly folders
 
-Au premier lancement du mois, un dossier est créé automatiquement dans
-`~/Desktop/Important` (ex. `Décembre 2026`, puis `Janvier 2027` le mois suivant).
-Toute création (projet, main courante, pièce jointe) va dans le dossier du mois
-sélectionné.
+The first launch of a month automatically creates its folder in
+`~/Desktop/Important` (e.g. `December 2026`, then `January 2027` next month).
+Everything created (project, logbook, attachment) goes into the selected month.
 
-### Projets
+### Projects
 
-« Démarrer un projet » demande : nom, date de début (date de création ajoutée
-automatiquement), description et autres infos. Ces informations sont écrites dans
-`infos.txt`, **obligatoire** dans chaque projet.
+"New project" asks for: name, start date (creation date added automatically),
+description and other info. This information is written to `infos.txt`,
+**mandatory** in every project.
 
-### Mains courantes
+### Logbooks
 
-Un projet s'ouvre depuis l'accueil ; on peut alors créer une main courante
-(nom, description, autres infos). Sans `infos.txt` dans le projet, aucune main
-courante ne peut être créée. La main courante reçoit son propre `infos.txt`.
+Open a project from the home screen; a logbook can then be created (name,
+description, other info). Without `infos.txt` in the project, no logbook can be
+created. The logbook gets its own `infos.txt`.
 
-Arborescence type :
+Typical layout:
 
 ```
-Décembre 2026
-└── mon-projet
-    ├── infos.txt          (obligatoire)
-    └── nom-main-courante-2026-12-07
+December 2026
+└── my-project
+    ├── infos.txt          (mandatory)
+    └── logbook-name-2026-12-07
         ├── infos.txt
-        ├── scripts/       (optionnel)
-        ├── images/        (optionnel)
-        ├── video/         (optionnel)
-        ├── commandes.txt  (optionnel)
-        └── chat_ia.md     (conversation avec l'IA)
+        ├── scripts/       (optional)
+        ├── images/        (optional)
+        ├── video/         (optional)
+        ├── commandes.txt  (optional)
+        └── ai_chat.md     (AI conversation)
 ```
 
-### Tri automatique des pièces jointes
+### Automatic attachment sorting
 
-« Joindre des fichiers » classe chaque fichier selon son extension :
+"Attach files" sorts every file by extension:
 
 | Extension | Destination |
 |---|---|
 | png, jpg, jpeg, gif, webp, bmp, svg, tiff, ico | `images/` |
 | mp4, mkv, avi, mov, webm, flv, wmv, m4v | `video/` |
 | py, sh, bash, js, ts, pl, rb, ps1, lua, php | `scripts/` |
-| txt, log | ajout à la fin de `commandes.txt` |
-| autres | `autres/` |
+| txt, log | appended to `commandes.txt` |
+| others | `others/` |
 
-Le dossier est créé à la première pièce jointe ; les suivantes y sont ajoutées
-(renommage automatique en cas de conflit de nom).
+The folder is created on the first attachment; the next ones are added there
+(automatic renaming on name conflict).
 
-### IA intégrée
+### Integrated AI
 
-Chaque main courante dispose d'un espace de discussion avec l'IA, enregistré dans
-`chat_ia.md`. Garanties :
+Every logbook has an AI chat area, saved in `ai_chat.md`. Guarantees:
 
-- **Lecture seule** : l'IA ne peut ni créer, ni modifier, ni supprimer de fichier.
-  Les chemins sont confinés au dossier de la main courante.
-- **Accès web** via la commande `[WEB:url]`. Si un site refuse, le message
-  renvoyé l'indique : c'est le site qui bloque, pas le script.
-- **Fichiers** : `[LISTE:chemin]` et `[LIRE:chemin]`.
-- Aucune donnée n'est envoyée ailleurs qu'à Ollama en local (`127.0.0.1`) et aux
-  sites que l'IA visite à la demande.
+- **Read-only**: the AI can never create, modify or delete a file. Paths are
+  confined to the logbook folder.
+- **Web access** via the `[WEB:url]` command. If a site refuses, the returned
+  message says so: the site blocks, not the script.
+- **Files**: `[LIST:path]` and `[READ:path]`.
+- Nothing is sent anywhere except to Ollama locally (`127.0.0.1`) and to the
+  websites the AI visits on demand.
 
-### Sauvegarde chiffrée
+### Encrypted backup
 
-Menu **Sauvegarde → Créer une sauvegarde chiffrée**, ou en ligne de commande :
+Menu **Backup → Create encrypted backup**, or from the command line:
 
 ```bash
 python3 -m mcapp.save_cli
 ```
 
-- La première sauvegarde demande une **clé (phrase secrète)** choisie par
-  l'utilisateur ; elle est stockée sous forme de vérificateur dérivé
-  (PBKDF2-HMAC-SHA256, 480 000 itérations), jamais en clair.
-- Le dossier `Important` est compressé puis **chiffré** (Fernet/AES) dans
-  `~/Documents/Backsave/save_<date>.mcbackup` : rien n'est lisible sur place.
-- Chaque sauvegarde contient un manifeste (chemins, tailles, empreintes SHA-256)
-  et est **re-lue et vérifiée** après écriture ; en cas d'échec, le fichier est
-  supprimé et la sauvegarde annulée.
+- The first backup asks for a **key (passphrase)** chosen by the user; it is
+  stored as a derived verifier (PBKDF2-HMAC-SHA256, 480,000 iterations), never
+  in clear text.
+- The `Important` folder is compressed then **encrypted** (Fernet/AES) into
+  `~/Documents/Backsave/save_<date>.mcbackup`: nothing is readable in place.
+- Every backup contains a manifest (paths, sizes, SHA-256 hashes) and is
+  **read back and verified** after writing; on failure the file is deleted and
+  the backup is cancelled.
 
 ### Admin panel
 
-Menu **Admin → Panneau d'administration** :
+Menu **Admin → Admin panel**:
 
-1. Authentification : utilisateur + **mot de passe root** (vérifié via `sudo`) +
-   **code à 6 chiffres** (défini au premier lancement, stocké haché).
-2. **Décryptage temporaire** : la sauvegarde sélectionnée est extraite dans un
-   dossier temporaire et consultable en lecture seule.
-3. **Randomiser le code** : génère un nouveau code à 6 chiffres (affiché une
-   seule fois).
-4. **Restaurer (remplacer Important)** : vérifie chaque fichier décrypté, puis
-   remplace le dossier `Important`. L'ancien dossier est conservé sous
-   `Important.ancien-<date>` tant que la restauration n'est pas confirmée —
-   **aucun fichier n'est perdu**.
+1. Authentication: user + **root password** (verified through `sudo`) +
+   **6-digit code** (set at first launch, stored hashed).
+2. **Temporary decryption**: the selected backup is extracted into a temporary
+   folder, browsable read-only.
+3. **Randomize code**: generates a new 6-digit code (shown only once).
+4. **Restore (replace Important)**: verifies every decrypted file, then
+   replaces the `Important` folder. The old folder is kept as
+   `Important.old-<date>` until the restore is confirmed — **no file is lost**.
 
-## Structure du code
+## Code layout
 
 ```
-main.py                 point d'entrée
-lancer.sh               lancement
-install.sh              installation
+main.py                 entry point
+lancer.sh               launcher
+install.sh              installer
 mcapp/
-├── config.py           chemins, configuration, clé de sauvegarde
-├── storage.py          dossiers mensuels, projets, mains courantes
-├── sorter.py           tri automatique des pièces jointes
-├── backup.py           sauvegarde chiffrée, vérification, restauration
-├── aiprovider.py       IA locale (Ollama) lecture seule + web
-├── adminpanel.py       panneau d'administration
-├── save_cli.py         sauvegarde en ligne de commande
-└── gui.py              interface graphique
+├── config.py           paths, configuration, save key
+├── storage.py          monthly folders, projects, logbooks
+├── sorter.py           automatic attachment sorting
+├── backup.py           encrypted backup, verification, restore
+├── aiprovider.py       local AI (Ollama) read-only + web
+├── adminpanel.py       admin panel
+├── save_cli.py         command-line backup
+├── theme.py            dark theme (ttk styles)
+└── gui.py              graphical interface
 ```

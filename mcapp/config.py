@@ -1,4 +1,4 @@
-"""Configuration, chemins et gestion de la clé de sauvegarde."""
+"""Configuration, paths and save-key management."""
 
 import base64
 import hashlib
@@ -22,7 +22,7 @@ BACKUP_DIR = Path(os.environ.get("MCAPP_BACKUP_DIR", Path.home() / "Documents" /
 
 INFOS_FILENAME = "infos.txt"
 COMMANDS_FILENAME = "commandes.txt"
-CHAT_FILENAME = "chat_ia.md"
+CHAT_FILENAME = "ai_chat.md"
 MANIFEST_NAME = "manifest.json"
 
 DEFAULT_MODEL = "qwen3:4b"
@@ -87,7 +87,7 @@ def _derive_key(passphrase, salt):
 
 def set_save_key(passphrase):
     if Fernet is None:
-        raise RuntimeError("Le module 'cryptography' est requis (pip install cryptography).")
+        raise RuntimeError("The 'cryptography' module is required (pip install cryptography).")
     cfg = load_config()
     salt = secrets.token_bytes(16)
     key = _derive_key(passphrase, salt)

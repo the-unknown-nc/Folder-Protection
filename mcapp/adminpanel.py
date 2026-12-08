@@ -1,4 +1,4 @@
-"""Panneau d'administration : authentification, décryptage temporaire, restauration."""
+"""Admin panel: authentication, temporary decryption, restore."""
 
 import subprocess
 import tempfile
@@ -6,15 +6,17 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from . import backup, config
+from . import backup, config, theme
 
 
 class AdminPanel(tk.Toplevel):
     def __init__(self, master):
         super().__init__(master)
-        self.title("Admin panel — Mains Courantes")
-        self.geometry("760x520")
+        self.title("Admin panel — Logbooks & Projects")
+        self.geometry("800x560")
+        self.minsize(680, 480)
         self.transient(master)
+        theme.apply_theme(self)
         self.var_user = tk.StringVar()
         self.var_pwd = tk.StringVar()
         self.var_code = tk.StringVar()
@@ -22,21 +24,26 @@ class AdminPanel(tk.Toplevel):
         self._build_auth()
 
     def _build_auth(self):
-        frame = ttk.Frame(self, padding=24)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="Connexion administrateur", font=("", 14, "bold")).pack(pady=(0, 16))
-        rows = [
-            ("Utilisateur", self.var_user, False),
-            ("Mot de passe root", self.var_pwd, True),
-            ("Code à 6 chiffres", self.var_code, True),
-        ]
-        for label, variable, secret in rows:
-            row = ttk.Frame(frame)
-            row.pack(fill="x", pady=4)
-            ttk.Label(row, text=label, width=20).pack(side="left")
-            entry = ttk.Entry(row, textvariable=variable, show="•" if secret else "")
-            entry.pack(side="left", fill="x", expand=True)
-        ttk.Button(frame, text="Se connecter", command=self._authenticate).pack(pady=16)
+        card = ttk.Frame(self, style="Card.TFrame", padding=28)
+        card.place(relx=0.5, rely=0.5, anchor="center")
+        ttk.Label(card, text="Administrator sign-in", style="CardTitle.TLabel",
+                  font=(theme.SANS_FAMILY, 13, "bold")).pack(pady=(0, 16))
+        for label, variable, secret in (
+            ("User", self.var_user, False),
+            ("Root password", self.var_pwd, True),
+            ("6-digit code", self.var_code, True),
+        ):
+            self._field(card, label, variable, secret)
+        ttk.Button(card, text="Sign in", style="Accent.TButton",
+                   command=self._authenticate).pack(pady=(18, 0), fill="x")
+
+    def _field(self, card, label, variable, secret):
+        row = ttk.Frame(card, style="Card.TFrame")
+        row.pack(fill="x", pady=5)
+        ttk.Label(row, text=label, style="CardMuted.TLabel", width=18,
+                  anchor="w").pack(side="left")
+        entry = ttk.Entry(row, textvariable=variable, show="•" if secret else "")
+        entry.pack(side="left", fill="x", expand=True)
 
     def _check_root_password(self, password):
         try:
@@ -54,25 +61,27 @@ class AdminPanel(tk.Toplevel):
     def _authenticate(self):
         code = self.var_code.get().strip()
         if not (code.isdigit() and len(code) == 6):
-            messagebox.showerror("Admin", "Le code doit contenir exactement 6 chiffres.", parent=self)
+            messagebox.showerror("Admin", "The code must contain exactly 6 digits.",
+                                 parent=self)
             return
         if not config.load_config().get("code_hash"):
             first = simpledialog.askstring(
-                "Code initial", "Aucun code défini. Choisissez un code à 6 chiffres :",
+                "Initial code", "No code defined yet. Choose a 6-digit code:",
                 show="•", parent=self,
             )
             if not (first and first.isdigit() and len(first) == 6):
                 return
-            confirm = simpledialog.askstring("Code initial", "Confirmez le code :", show="•", parent=self)
+            confirm = simpledialog.askstring("Initial code", "Confirm the code:",
+                                             show="•", parent=self)
             if first != confirm:
-                messagebox.showerror("Admin", "Les codes diffèrent.", parent=self)
+                messagebox.showerror("Admin", "The codes do not match.", parent=self)
                 return
             config.set_code(first)
         if not config.check_code(code):
-            messagebox.showerror("Admin", "Code invalide.", parent=self)
+            messagebox.showerror("Admin", "Invalid code.", parent=self)
             return
         if not self._check_root_password(self.var_pwd.get()):
-            messagebox.showerror("Admin", "Mot de passe root invalide.", parent=self)
+            messagebox.showerror("Admin", "Invalid root password.", parent=self)
             return
         self._build_panel()
 
@@ -82,38 +91,54 @@ class AdminPanel(tk.Toplevel):
 
     def _build_panel(self):
         self._clear()
-        frame = ttk.Frame(self, padding=16)
-        frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="Panneau d'administration", font=("", 14, "bold")).pack(pady=(0, 8))
+        body = ttk.Frame(self, padding=20)
+        body.pack(fill="both", expand=True)
 
-        key_row = ttk.Frame(frame)
-        key_row.pack(fill="x", pady=4)
-        ttk.Label(key_row, text="Clé de sauvegarde :").pack(side="left")
-        ttk.Entry(key_row, textvariable=self.var_key, show="•").pack(side="left", fill="x", expand=True, padx=8)
+        card = ttk.Frame(body, style="Card.TFrame", padding=16)
+        card.pack(fill="both", expand=True)
+        ttk.Label(card, text="Admin panel", style="CardTitle.TLabel",
+                  font=(theme.SANS_FAMILY, 13, "bold")).pack(anchor="w", pady=(0, 12))
 
-        ttk.Label(frame, text="Sauvegardes disponibles :").pack(anchor="w", pady=(8, 2))
-        self.listbox = tk.Listbox(frame, height=10)
-        self.listbox.pack(fill="both", expand=True)
+        key_row = ttk.Frame(card, style="Card.TFrame")
+        key_row.pack(fill="x", pady=(0, 10))
+        ttk.Label(key_row, text="Backup key:", style="CardMuted.TLabel").pack(side="left")
+        ttk.Entry(key_row, textvariable=self.var_key, show="•").pack(
+            side="left", fill="x", expand=True, padx=(10, 0))
+
+        ttk.Label(card, text="Available backups:", style="CardMuted.TLabel").pack(
+            anchor="w", pady=(6, 2))
+        tree_wrap = ttk.Frame(card, style="Card.TFrame")
+        tree_wrap.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(tree_wrap, columns=("backup",), show="headings", height=10)
+        self.tree.heading("backup", text="Backup")
+        self.tree.column("backup", anchor="w")
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.tree.yview)
+        sb.pack(side="left", fill="y")
+        self.tree.configure(yscrollcommand=sb.set)
         for item in backup.list_backups():
-            self.listbox.insert("end", item.name)
+            self.tree.insert("", "end", values=(item.name,))
 
-        buttons = ttk.Frame(frame)
-        buttons.pack(pady=10)
-        ttk.Button(buttons, text="Décrypter temporairement", command=self._decrypt_temp).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Restaurer (remplacer Important)", command=self._restore).pack(side="left", padx=4)
-        ttk.Button(buttons, text="Randomiser le code", command=self._randomize_code).pack(side="left", padx=4)
+        buttons = ttk.Frame(card, style="Card.TFrame")
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Decrypt temporarily",
+                   command=self._decrypt_temp).pack(side="left", padx=(0, 8))
+        ttk.Button(buttons, text="Randomize code",
+                   command=self._randomize_code).pack(side="left", padx=(0, 8))
+        ttk.Button(buttons, text="Restore (replace Important)",
+                   style="Danger.TButton", command=self._restore).pack(side="right")
 
     def _selected_backup(self):
-        selection = self.listbox.curselection()
+        selection = self.tree.selection()
         if not selection:
-            messagebox.showinfo("Admin", "Sélectionnez une sauvegarde.", parent=self)
+            messagebox.showinfo("Admin", "Select a backup in the list.", parent=self)
             return None
-        return backup.list_backups()[selection[0]]
+        return backup.list_backups()[self.tree.index(selection[0])]
 
     def _get_key(self):
         key = config.get_save_key(self.var_key.get())
         if key is None:
-            messagebox.showerror("Admin", "Clé de sauvegarde incorrecte.", parent=self)
+            messagebox.showerror("Admin", "Wrong backup key.", parent=self)
         return key
 
     def _decrypt_temp(self):
@@ -123,7 +148,7 @@ class AdminPanel(tk.Toplevel):
         key = self._get_key()
         if key is None:
             return
-        dest = Path(tempfile.mkdtemp(prefix="mcapp_vue_")) / "Important"
+        dest = Path(tempfile.mkdtemp(prefix="mcapp_view_")) / "Important"
         try:
             manifest = backup.decrypt_backup(item, key, dest)
         except backup.BackupError as exc:
@@ -131,41 +156,62 @@ class AdminPanel(tk.Toplevel):
             return
         messagebox.showinfo(
             "Admin",
-            f"Décrypté dans un environnement temporaire :\n{dest}\n"
-            f"{manifest['total_files']} fichiers vérifiés (lecture seule).",
+            f"Decrypted in a temporary environment:\n{dest}\n"
+            f"{manifest['total_files']} files verified (read-only).",
             parent=self,
         )
         self._open_viewer(dest)
 
     def _open_viewer(self, root_dir):
         viewer = tk.Toplevel(self)
-        viewer.title(f"Lecture seule — {root_dir}")
-        viewer.geometry("640x420")
-        listbox = tk.Listbox(viewer)
-        listbox.pack(side="left", fill="both", expand=True)
-        text = tk.Text(viewer, state="disabled", wrap="none")
-        text.pack(side="left", fill="both", expand=True)
+        viewer.title(f"Read-only view — {root_dir}")
+        viewer.geometry("720x480")
+        theme.apply_theme(viewer)
+        body = ttk.Frame(viewer, padding=12)
+        body.pack(fill="both", expand=True)
+        pane = ttk.PanedWindow(body, orient="horizontal")
+        pane.pack(fill="both", expand=True)
+
+        left = ttk.Frame(pane, style="Card.TFrame", padding=8)
+        pane.add(left, weight=1)
+        tree_wrap = ttk.Frame(left, style="Card.TFrame")
+        tree_wrap.pack(fill="both", expand=True)
+        tree = ttk.Treeview(tree_wrap, columns=("path",), show="headings", height=14)
+        tree.heading("path", text="File")
+        tree.column("path", anchor="w")
+        tree.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=tree.yview)
+        sb.pack(side="left", fill="y")
+        tree.configure(yscrollcommand=sb.set)
         for path in sorted(Path(root_dir).rglob("*")):
             if path.is_file():
-                listbox.insert("end", str(path.relative_to(root_dir)))
+                tree.insert("", "end", values=(str(path.relative_to(root_dir)),))
+
+        right = ttk.Frame(pane, style="Card.TFrame", padding=8)
+        pane.add(right, weight=2)
+        text = tk.Text(right, state="disabled", wrap="none", bg=theme.SURFACE,
+                       fg=theme.TEXT, relief="flat", padx=10, pady=8,
+                       insertbackground=theme.TEXT, highlightthickness=0,
+                       font=(theme.MONO_FAMILY, 9))
+        text.pack(fill="both", expand=True)
 
         def show(_event=None):
-            selection = listbox.curselection()
+            selection = tree.selection()
             if not selection:
                 return
-            path = Path(root_dir) / listbox.get(selection[0])
+            path = Path(root_dir) / tree.item(selection[0], "values")[0]
             text.config(state="normal")
             text.delete("1.0", "end")
             try:
                 if path.stat().st_size <= 200_000:
                     text.insert("1.0", path.read_text(encoding="utf-8", errors="replace"))
                 else:
-                    text.insert("1.0", "(fichier trop volumineux pour l'aperçu)")
+                    text.insert("1.0", "(file too large for preview)")
             except OSError as exc:
-                text.insert("1.0", f"Lecture impossible : {exc}")
+                text.insert("1.0", f"Cannot read file: {exc}")
             text.config(state="disabled")
 
-        listbox.bind("<<ListboxSelect>>", show)
+        tree.bind("<<TreeviewSelect>>", show)
 
     def _restore(self):
         item = self._selected_backup()
@@ -173,8 +219,8 @@ class AdminPanel(tk.Toplevel):
             return
         if not messagebox.askyesno(
             "Admin",
-            "Remplacer tout le dossier Important par cette sauvegarde ?\n"
-            "L'ancien dossier sera conservé sous Important.ancien-<date>.",
+            "Replace the whole Important folder with this backup?\n"
+            "The old folder is kept as Important.old-<date>.",
             parent=self,
         ):
             return
@@ -188,13 +234,17 @@ class AdminPanel(tk.Toplevel):
             return
         messagebox.showinfo(
             "Admin",
-            f"Restauration terminée : {result['files']} fichiers vérifiés.\n"
-            f"Ancien dossier conservé : {result['ancien']}",
+            f"Restore completed: {result['files']} files verified.\n"
+            f"Old folder kept: {result['old']}",
             parent=self,
         )
 
     def _randomize_code(self):
-        if not messagebox.askyesno("Admin", "Générer un nouveau code à 6 chiffres ?", parent=self):
+        if not messagebox.askyesno("Admin", "Generate a new 6-digit code?", parent=self):
             return
         code = config.randomize_code()
-        messagebox.showinfo("Admin", f"Nouveau code (notez-le, il ne sera plus affiché) :\n\n{code}", parent=self)
+        messagebox.showinfo(
+            "Admin",
+            f"New code (write it down, it will not be shown again):\n\n{code}",
+            parent=self,
+        )

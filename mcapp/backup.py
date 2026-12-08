@@ -1,4 +1,4 @@
-"""Sauvegarde chiffrée, vérification d'intégrité et restauration (zéro perte)."""
+"""Encrypted backup, integrity verification and restore (zero file loss)."""
 
 import datetime as dt
 import hashlib
@@ -54,16 +54,16 @@ def _decrypt_bytes(path, key):
     try:
         return Fernet(key).decrypt(Path(path).read_bytes())
     except InvalidToken:
-        raise BackupError("Clé incorrecte ou sauvegarde corrompue.")
+        raise BackupError("Wrong key or corrupted backup.")
 
 
 def create_backup(key):
-    """Chiffre tout le dossier Important et vérifie la sauvegarde avant de la garder."""
+    """Encrypt the whole Important folder and verify the backup before keeping it."""
     if not config.APP_DIR.exists():
-        raise BackupError(f"{config.APP_DIR} n'existe pas, rien à sauvegarder.")
+        raise BackupError(f"{config.APP_DIR} does not exist, nothing to back up.")
     manifest = collect_manifest(config.APP_DIR)
     if manifest["total_files"] == 0:
-        raise BackupError("Aucun fichier à sauvegarder.")
+        raise BackupError("No file to back up.")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(config.MANIFEST_NAME, json.dumps(manifest, indent=2))
@@ -78,7 +78,7 @@ def create_backup(key):
     if report["verify"] != "OK" or report["total_files"] != manifest["total_files"]:
         dest.unlink(missing_ok=True)
         raise BackupError(
-            "La vérification de la sauvegarde a échoué : fichier supprimé, aucune perte."
+            "Backup verification failed: file deleted, nothing lost."
         )
     return dest, report
 
@@ -96,11 +96,11 @@ def verify_backup(path, key):
                 continue
             if digest != entry["sha256"]:
                 ok = False
-    return {"total_files": manifest["total_files"], "verify": "OK" if ok else "ÉCHEC"}
+    return {"total_files": manifest["total_files"], "verify": "OK" if ok else "FAILED"}
 
 
 def decrypt_backup(path, key, dest_dir):
-    """Décrypte une sauvegarde vers dest_dir en vérifiant chaque fichier."""
+    """Decrypt a backup into dest_dir, verifying every file."""
     data = _decrypt_bytes(path, key)
     dest_dir = Path(dest_dir).resolve()
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -109,32 +109,32 @@ def decrypt_backup(path, key, dest_dir):
         for entry in manifest["files"]:
             target = (dest_dir / entry["path"]).resolve()
             if target != dest_dir and dest_dir not in target.parents:
-                raise BackupError(f"Chemin invalide dans la sauvegarde : {entry['path']}")
+                raise BackupError(f"Invalid path in backup: {entry['path']}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive.read(entry["path"]))
             if _sha256(target) != entry["sha256"]:
-                raise BackupError(f"Corruption détectée : {entry['path']}")
+                raise BackupError(f"Corruption detected: {entry['path']}")
     return manifest
 
 
 def restore(key, backup_path):
-    """Remplace Important par le contenu décrypté. L'ancien dossier est conservé."""
+    """Replace Important with the decrypted content. The old folder is kept."""
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     tmp = Path(tempfile.mkdtemp(prefix="mcapp_restore_")) / "Important"
     manifest = decrypt_backup(backup_path, key, tmp)
-    new_dir = config.APP_DIR.parent / f".Important.nouveau-{stamp}"
+    new_dir = config.APP_DIR.parent / f".Important.new-{stamp}"
     if new_dir.exists():
         shutil.rmtree(new_dir)
     shutil.move(str(tmp), str(new_dir))
     old_dir = None
     if config.APP_DIR.exists():
-        old_dir = config.APP_DIR.parent / f"Important.ancien-{stamp}"
+        old_dir = config.APP_DIR.parent / f"Important.old-{stamp}"
         shutil.move(str(config.APP_DIR), str(old_dir))
     shutil.move(str(new_dir), str(config.APP_DIR))
     after = collect_manifest(config.APP_DIR)
     if after["total_files"] != manifest["total_files"]:
         raise BackupError(
-            "Post-vérification échouée (nombre de fichiers différent). "
-            f"L'ancien dossier est conservé : {old_dir}"
+            "Post-restore verification failed (file count mismatch). "
+            f"The old folder is kept: {old_dir}"
         )
-    return {"files": after["total_files"], "ancien": str(old_dir) if old_dir else None}
+    return {"files": after["total_files"], "old": str(old_dir) if old_dir else None}

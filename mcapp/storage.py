@@ -1,4 +1,4 @@
-"""Dossiers mensuels automatiques, projets et mains courantes."""
+"""Automatic monthly folders, projects and logbooks."""
 
 import datetime as dt
 import re
@@ -13,8 +13,8 @@ class StorageError(Exception):
 
 
 MONTHS = [
-    "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
-    "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
 ]
 
 
@@ -26,7 +26,7 @@ def month_name(d=None):
 def slugify(text):
     text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
     text = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
-    return text or "sans-nom"
+    return text or "untitled"
 
 
 def ensure_month(d=None):
@@ -47,7 +47,7 @@ def list_projects(month_dir):
     return sorted(p for p in Path(month_dir).iterdir() if p.is_dir())
 
 
-def list_main_courantes(project_dir):
+def list_logbooks(project_dir):
     if not Path(project_dir).exists():
         return []
     return sorted(p for p in Path(project_dir).iterdir() if p.is_dir())
@@ -76,37 +76,36 @@ def _unique_dir(parent, name):
     return dest
 
 
-def create_project(month_dir, name, date_debut, description="", autres=""):
+def create_project(month_dir, name, start_date, description="", others=""):
     month_dir = Path(month_dir)
     month_dir.mkdir(parents=True, exist_ok=True)
     project = _unique_dir(month_dir, slugify(name))
     project.mkdir()
     today = dt.date.today().isoformat()
     write_infos(project, {
-        "Nom du projet": name,
-        "Date de création": today,
-        "Date de début": date_debut,
+        "Project name": name,
+        "Creation date": today,
+        "Start date": start_date,
         "Description": description,
-        "Autres infos": autres,
+        "Other info": others,
     })
     return project
 
 
-def create_main_courante(project_dir, name, description="", autres=""):
+def create_logbook(project_dir, name, description="", others=""):
     project_dir = Path(project_dir)
     if not (project_dir / config.INFOS_FILENAME).exists():
         raise StorageError(
-            "infos.txt est obligatoire dans le projet : aucune main courante ne peut "
-            "être créée sans ce fichier."
+            "infos.txt is mandatory in the project: no logbook can be created without it."
         )
     today = dt.date.today().isoformat()
-    mc = _unique_dir(project_dir, f"{slugify(name)}-{today}")
-    mc.mkdir()
-    write_infos(mc, {
-        "Nom de la main courante": name,
-        "Projet": project_dir.name,
-        "Date de création": today,
+    logbook = _unique_dir(project_dir, f"{slugify(name)}-{today}")
+    logbook.mkdir()
+    write_infos(logbook, {
+        "Logbook name": name,
+        "Project": project_dir.name,
+        "Creation date": today,
         "Description": description,
-        "Autres infos": autres,
+        "Other info": others,
     })
-    return mc
+    return logbook

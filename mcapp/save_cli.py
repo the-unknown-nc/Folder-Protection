@@ -1,7 +1,7 @@
-"""Sauvegarde chiffrée en ligne de commande.
+"""Encrypted backup from the command line.
 
-Usage :
-    python3 -m mcapp.save_cli            # crée une sauvegarde chiffrée
+Usage:
+    python3 -m mcapp.save_cli            # create an encrypted backup
 """
 
 import getpass
@@ -12,23 +12,23 @@ from . import backup, config
 
 def main():
     if not config.has_save_key():
-        print("Première sauvegarde : choisissez une clé (phrase secrète).")
-        first = getpass.getpass("Clé : ")
-        confirm = getpass.getpass("Confirmez : ")
+        print("First backup: choose a key (passphrase).")
+        first = getpass.getpass("Key: ")
+        confirm = getpass.getpass("Confirm: ")
         if not first or first != confirm:
-            sys.exit("Clés vides ou différentes : abandon.")
+            sys.exit("Empty or different keys: aborting.")
         key = config.set_save_key(first)
     else:
-        passphrase = getpass.getpass("Clé de sauvegarde : ")
+        passphrase = getpass.getpass("Backup key: ")
         key = config.get_save_key(passphrase)
         if key is None:
-            sys.exit("Clé incorrecte.")
+            sys.exit("Wrong key.")
     try:
         dest, report = backup.create_backup(key)
     except backup.BackupError as exc:
-        sys.exit(f"Échec : {exc}")
-    print(f"Sauvegarde chiffrée : {dest}")
-    print(f"{report['total_files']} fichiers, vérification d'intégrité : {report['verify']}")
+        sys.exit(f"Failed: {exc}")
+    print(f"Encrypted backup: {dest}")
+    print(f"{report['total_files']} files, integrity check: {report['verify']}")
 
 
 if __name__ == "__main__":

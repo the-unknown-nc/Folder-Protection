@@ -1,4 +1,4 @@
-"""Point d'entrée de l'application."""
+"""Logbooks & Projects application entry point."""
 
 from mcapp.gui import main
 

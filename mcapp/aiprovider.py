@@ -1,8 +1,8 @@
-"""Assistant IA local (Ollama) : lecture seule des fichiers + accès web.
+"""Local AI assistant (Ollama): read-only file access plus web access.
 
-L'IA ne peut ni créer, ni modifier, ni supprimer de fichiers. Les chemins sont
-confinés au dossier de travail. L'accès web est direct : si un site refuse, le
-message renvoyé indique que c'est le site qui bloque, pas le script.
+The AI can never create, modify or delete files. Paths are confined to the
+working directory. Web access is direct: if a site refuses, the returned
+message states that the site blocked it, not the script.
 """
 
 import re
@@ -17,18 +17,18 @@ class AIError(Exception):
     pass
 
 
-TOOL_RE = re.compile(r"\[(LISTE|LIRE|WEB)\s*:\s*([^\]]+)\]", re.IGNORECASE)
+TOOL_RE = re.compile(r"\[(LIST|READ|WEB)\s*:\s*([^\]]+)\]", re.IGNORECASE)
 
-SYSTEM_PROMPT = """Tu es un assistant intégré à une application de mains courantes et de projets.
-Règles strictes :
-- Tu ne modifies, ne crées et ne supprimes JAMAIS de fichiers : tu es en lecture seule.
-- Pour consulter les fichiers du dossier de travail, émets une commande sur sa propre ligne :
-  [LISTE:chemin_relatif] pour lister un dossier
-  [LIRE:chemin_relatif] pour lire un fichier texte
-- Pour consulter internet, émets : [WEB:https://exemple.com]
-- Après avoir émis des commandes, arrête-toi et attends les résultats ; ils te seront
-  renvoyés entre balises <résultat>. Ne les invente jamais.
-- Quand tu as assez d'informations, réponds en français, de façon concise et claire."""
+SYSTEM_PROMPT = """You are an assistant integrated into a logbook and project management application.
+Strict rules:
+- You NEVER modify, create or delete files: you are strictly read-only.
+- To inspect the working directory, emit one command on its own line:
+  [LIST:relative_path] to list a directory
+  [READ:relative_path] to read a text file
+- To browse the web, emit: [WEB:https://example.com]
+- After emitting commands, stop and wait for the results; they will be returned
+  between <result> tags. Never invent them.
+- When you have enough information, answer concisely and clearly in English."""
 
 MAX_READ_SIZE = 200_000
 MAX_FILE_CHARS = 8_000
@@ -52,37 +52,37 @@ class OllamaAI:
     def _safe_path(self, raw):
         path = (self.base_dir / raw.strip()).resolve()
         if path != self.base_dir and self.base_dir not in path.parents:
-            raise AIError("Chemin hors du dossier de travail : accès refusé.")
+            raise AIError("Path outside the working directory: access denied.")
         return path
 
-    def _tool_liste(self, raw):
+    def _tool_list(self, raw):
         path = self._safe_path(raw)
         if not path.exists():
-            return f"Dossier introuvable : {raw}"
+            return f"Directory not found: {raw}"
         if path.is_file():
             return f"[F] {path.name}"
         items = sorted(path.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
         if not items:
-            return "(dossier vide)"
+            return "(empty directory)"
         return "\n".join(
             f"[{'F' if item.is_file() else 'D'}] {item.name}" for item in items
         )
 
-    def _tool_lire(self, raw):
+    def _tool_read(self, raw):
         path = self._safe_path(raw)
         if not path.is_file():
-            return f"Fichier introuvable : {raw}"
+            return f"File not found: {raw}"
         if path.stat().st_size > MAX_READ_SIZE:
-            return "Fichier trop volumineux (lecture limitée à 200 Ko)."
+            return "File too large (reading limited to 200 KB)."
         try:
             return path.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
         except OSError as exc:
-            return f"Lecture impossible : {exc}"
+            return f"Cannot read file: {exc}"
 
     def _tool_web(self, raw):
         url = raw.strip()
         if not url.startswith(("http://", "https://")):
-            return "URL invalide : commence par http:// ou https://"
+            return "Invalid URL: it must start with http:// or https://"
         try:
             response = requests.get(
                 url,
@@ -92,14 +92,14 @@ class OllamaAI:
             )
         except requests.RequestException as exc:
             return (
-                f"Le site a bloqué ou est injoignable ({type(exc).__name__}). "
-                "Le script fonctionne : c'est le site qui refuse l'accès."
+                f"The site blocked the request or is unreachable ({type(exc).__name__}). "
+                "The script itself works: the site refused access."
             )
         ctype = response.headers.get("content-type", "")
         if "html" in ctype or "text" in ctype or ctype == "":
             body = response.text
         else:
-            return f"Contenu non textuel ({ctype}), {len(response.content)} octets reçus."
+            return f"Non-text content ({ctype}), {len(response.content)} bytes received."
         return f"HTTP {response.status_code}\n{body[:MAX_WEB_CHARS]}"
 
     def _run_tools(self, text):
@@ -107,10 +107,10 @@ class OllamaAI:
         for name, argument in TOOL_RE.findall(text):
             argument = argument.strip()
             try:
-                if name.upper() == "LISTE":
-                    result = self._tool_liste(argument)
-                elif name.upper() == "LIRE":
-                    result = self._tool_lire(argument)
+                if name.upper() == "LIST":
+                    result = self._tool_list(argument)
+                elif name.upper() == "READ":
+                    result = self._tool_read(argument)
                 else:
                     result = self._tool_web(argument)
             except AIError as exc:
@@ -119,7 +119,7 @@ class OllamaAI:
         return results
 
     def send(self, history, user_text, max_rounds=4):
-        """Envoie un message, exécute les commandes de l'IA, renvoie la réponse finale."""
+        """Send a message, run the AI's commands, return the final answer."""
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages += [dict(item) for item in history]
         messages.append({"role": "user", "content": user_text})
@@ -134,24 +134,24 @@ class OllamaAI:
                 response.raise_for_status()
             except requests.RequestException as exc:
                 raise AIError(
-                    f"Ollama injoignable ({exc}). Lancez : ollama serve, puis "
-                    f"ollama pull {self.model}"
+                    f"Ollama unreachable ({exc}). Start it with: ollama serve, "
+                    f"then: ollama pull {self.model}"
                 )
             content = response.json().get("message", {}).get("content", "").strip()
             tool_results = self._run_tools(content)
             if not tool_results:
                 return content
             rendered = "\n\n".join(
-                f"<commande>{command}</commande>\n<résultat>\n{result}\n</résultat>"
+                f"<command>{command}</command>\n<result>\n{result}\n</result>"
                 for command, result in tool_results
             )
             messages.append({"role": "assistant", "content": content})
             messages.append({
                 "role": "user",
                 "content": (
-                    "Résultats de tes commandes :\n"
+                    "Results of your commands:\n"
                     f"{rendered}\n\n"
-                    "Continue et réponds à ma question initiale."
+                    "Continue and answer my original question."
                 ),
             })
         return content
