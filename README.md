@@ -23,8 +23,8 @@ curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen3:4b
 ```
 
-The application uses the standard **Qwen 3** model through Ollama. The
-"abliterated" variant (safety tuning removed) is deliberately not included.
+The application uses the standard **Qwen 3** model through Ollama by default.
+Any model you have pulled can be used instead — see Troubleshooting below.
 
 ## Running
 
@@ -124,6 +124,31 @@ Menu **Admin → Admin panel**:
    replaces the `Important` folder. The old folder is kept as
    `Important.old-<date>` until the restore is confirmed — **no file is lost**.
 
+## Choosing the AI model
+
+The model is read from `~/.config/mcapp/config.json`:
+
+```json
+{
+  "model": "qwen3:4b",
+  "think": false
+}
+```
+
+- `model`: any model available in your local Ollama (`ollama list`).
+- `think`: set to `false` to disable the model's reasoning output (equivalent
+  to `--think=false` on the command line). `<think` blocks are always
+  stripped from the answers shown in the chat.
+
+## Troubleshooting
+
+**`Model '...' not found in Ollama` (HTTP 404)** — the model name configured
+for the app is not pulled. Either run `ollama pull <model>`, or set `"model"`
+in `~/.mcapp` config (above) to a model from `ollama list`.
+
+**`Ollama unreachable` (connection refused)** — the Ollama server is not
+running. Start it with `ollama serve` (or the desktop app), then retry.
+
 ## Code layout
 
 ```
@@ -138,6 +163,6 @@ mcapp/
 ├── aiprovider.py       local AI (Ollama) read-only + web
 ├── adminpanel.py       admin panel
 ├── save_cli.py         command-line backup
-├── theme.py            dark theme (ttk styles)
+├── theme.py            futuristic dark theme (ttk styles)
 └── gui.py              graphical interface
 ```

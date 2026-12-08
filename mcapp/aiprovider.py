@@ -34,6 +34,17 @@ MAX_READ_SIZE = 200_000
 MAX_FILE_CHARS = 8_000
 MAX_WEB_CHARS = 6_000
 
+THINK_RE = re.compile(r"<think[\s>].*?</think\s*>", re.DOTALL | re.IGNORECASE)
+
+
+def strip_think(text):
+    """Remove <think reasoning blocks and leftover unclosed ones."""
+    text = THINK_RE.sub("", text)
+    open_tag = text.lower().find("<think")
+    if open_tag != -1:
+        text = text[:open_tag]
+    return text.strip()
+
 
 class OllamaAI:
     def __init__(self, base_dir, model=None, url=None):
@@ -124,20 +135,28 @@ class OllamaAI:
         messages += [dict(item) for item in history]
         messages.append({"role": "user", "content": user_text})
         content = ""
+        payload = {"model": self.model, "messages": messages, "stream": False}
+        if config.load_config().get("think") is False:
+            payload["think"] = False
         for _ in range(max_rounds):
             try:
-                response = requests.post(
-                    f"{self.url}/api/chat",
-                    json={"model": self.model, "messages": messages, "stream": False},
-                    timeout=300,
-                )
+                response = requests.post(f"{self.url}/api/chat", json=payload, timeout=300)
+                if response.status_code == 404:
+                    raise AIError(
+                        f"Model '{self.model}' not found in Ollama. "
+                        f"Either run: ollama pull {self.model}   — or set the "
+                        "model you already pulled in ~/.config/mcapp/config.json "
+                        '("model": "...").'
+                    )
                 response.raise_for_status()
             except requests.RequestException as exc:
                 raise AIError(
                     f"Ollama unreachable ({exc}). Start it with: ollama serve, "
                     f"then: ollama pull {self.model}"
                 )
-            content = response.json().get("message", {}).get("content", "").strip()
+            content = strip_think(
+                response.json().get("message", {}).get("content", "")
+            ).strip()
             tool_results = self._run_tools(content)
             if not tool_results:
                 return content
