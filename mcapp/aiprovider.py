@@ -34,15 +34,19 @@ MAX_READ_SIZE = 200_000
 MAX_FILE_CHARS = 8_000
 MAX_WEB_CHARS = 6_000
 
-THINK_RE = re.compile(r"<think[\s>].*?</think\s*>", re.DOTALL | re.IGNORECASE)
-
-
 def strip_think(text):
-    """Remove <think reasoning blocks and leftover unclosed ones."""
-    text = THINK_RE.sub("", text)
-    open_tag = text.lower().find("<think")
-    if open_tag != -1:
-        text = text[:open_tag]
+    """Remove <think reasoning blocks (and unclosed leftovers)."""
+    while True:
+        lowered = text.lower()
+        start = lowered.find("<think")
+        if start == -1:
+            break
+        end = lowered.find("</think", start)
+        if end == -1:
+            text = text[:start]
+            break
+        close = text.find(">", end)
+        text = text[:start] + (text[close + 1:] if close != -1 else "")
     return text.strip()
 
 
