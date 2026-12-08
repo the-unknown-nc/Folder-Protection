@@ -45,11 +45,11 @@ def strip_think(text):
         if end == -1:
             text = text[:start]
             break
-        close = text.find(">", end)
-        if close != -1:
-            text = text[:start] + text[close + 1:]
+        tag_end = end + len("</think")
+        if text[tag_end:tag_end + 1] == ">":
+            text = text[:start] + text[tag_end + 1:]
         else:
-            text = text[:start] + text[end + len("</think"):]
+            text = text[:start] + text[tag_end:]
     return text.strip()
 
 
