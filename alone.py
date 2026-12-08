@@ -25,7 +25,8 @@ class AloneApp(tk.Tk):
         self.ai = OllamaAI(config.APP_DIR)
         self.history = []
         self._build()
-        theme.fade_in(self)
+        if config.get_pref("ui_animations"):
+            theme.fade_in(self)
         if not OllamaAI.available():
             self._system(
                 f"Ollama is not reachable on {config.OLLAMA_URL}.\n"

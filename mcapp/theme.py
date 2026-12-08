@@ -29,6 +29,15 @@ def hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
 
 
+def _blend(color_a, color_b, t):
+    """Blend two hex colors; t=0 returns color_a, t=1 returns color_b."""
+    a, b = hex_to_rgb(color_a), hex_to_rgb(color_b)
+    t = max(0.0, min(1.0, t))
+    return "#%02x%02x%02x" % tuple(
+        int(x + (y - x) * t) for x, y in zip(a, b)
+    )
+
+
 def gradient_banner(parent, painter=None, height=96):
     """Horizontal neon gradient canvas (violet -> background)."""
     canvas = tk.Canvas(parent, height=height, highlightthickness=0, bd=0, bg=BG)
@@ -188,5 +197,20 @@ def ttk_style(root):
     style.configure("Indeterminate.Horizontal.TProgressbar", background=ACCENT,
                     troughcolor=SURFACE, bordercolor=SURFACE, lightcolor=ACCENT,
                     darkcolor=ACCENT, thickness=4)
+
+    style.configure("Accent.Horizontal.TProgressbar", background=ACCENT,
+                    troughcolor=CARD, bordercolor=CARD, lightcolor=ACCENT,
+                    darkcolor=ACCENT, thickness=8)
+
+    style.configure("Accent.TCheckbutton", background=CARD, foreground=TEXT,
+                    focuscolor=ACCENT, padding=4)
+    style.map("Accent.TCheckbutton",
+              background=[("active", CARD)],
+              indicatorcolor=[("selected", ACCENT), ("!selected", BORDER)])
+
+    style.configure("Accent.Horizontal.TScale", background=CARD,
+                    troughcolor=SURFACE, bordercolor=CARD, lightcolor=ACCENT,
+                    darkcolor=ACCENT)
+    style.map("Accent.Horizontal.TScale", background=[("active", CARD)])
 
     return style

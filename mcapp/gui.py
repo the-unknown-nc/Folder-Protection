@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import adminpanel, backup, commands, config, sorter, storage, theme
+from . import adminpanel, backup, commands, config, sorter, storage, theme, widgets
 from .aiprovider import OllamaAI, AIError
 from .commands import COMMAND_SUGGESTIONS, command_suggestion
 
@@ -32,7 +32,8 @@ class App(tk.Tk):
         self._build_sidebar()
         self.content = tk.Frame(self, bg=theme.BG, highlightthickness=0)
         self.content.pack(side="left", fill="both", expand=True)
-        theme.fade_in(self)
+        if config.get_pref("ui_animations"):
+            theme.fade_in(self)
         self.show_home()
 
     # ---------- sidebar ----------
@@ -140,7 +141,8 @@ class App(tk.Tk):
         container = tk.Frame(self.content, bg=theme.BG, highlightthickness=0)
         container.place(relx=0, rely=0, relwidth=1, relheight=1)
         builder(container)
-        theme.slide_in(container)
+        if config.get_pref("ui_animations"):
+            theme.slide_in(container)
 
     def _header(self, parent, title, subtitle=None, back_command=None):
         bar = tk.Frame(parent, bg=theme.SURFACE, highlightthickness=0)
@@ -260,6 +262,56 @@ class App(tk.Tk):
                          bg=theme.CARD, fg=color).pack(padx=20, pady=(10, 0))
                 tk.Label(chip, text=label.upper(), font=(theme.SANS_FAMILY, 7),
                          bg=theme.CARD, fg=theme.MUTED).pack(padx=20, pady=(0, 10))
+
+            stats = tk.Frame(body, bg=theme.BG)
+            stats.pack(fill="x", pady=(0, 14))
+            months_all = storage.list_months()[-6:]
+            chart_data = [
+                (m.name.split()[0][:3], len(storage.list_projects(m)), theme.ACCENT)
+                for m in months_all
+            ]
+            chart_card = tk.Frame(stats, bg=theme.CARD, highlightthickness=1,
+                                  highlightbackground=theme.BORDER)
+            chart_card.pack(side="left", fill="both", expand=True, padx=(0, 12))
+            tk.Label(chart_card, text="PROJECTS PER MONTH",
+                     font=(theme.SANS_FAMILY, 7, "bold"),
+                     bg=theme.CARD, fg=theme.MUTED, anchor="w").pack(
+                fill="x", padx=14, pady=(10, 0))
+            widgets.BarChart(chart_card, chart_data, height=110).pack(
+                fill="both", expand=True, padx=10, pady=(0, 6))
+
+            projects_with_lb = sum(
+                1 for p in month_projects if storage.list_logbooks(p))
+            ring_card = tk.Frame(stats, bg=theme.CARD, highlightthickness=1,
+                                 highlightbackground=theme.BORDER)
+            ring_card.pack(side="left", fill="y")
+            tk.Label(ring_card, text="ACTIVE PROJECTS",
+                     font=(theme.SANS_FAMILY, 7, "bold"),
+                     bg=theme.CARD, fg=theme.MUTED).pack(padx=18, pady=(10, 2))
+            widgets.CircularProgress(
+                ring_card,
+                value=(projects_with_lb / len(month_projects)) if month_projects else 0.0,
+                label="with logbooks", size=96).pack(padx=18, pady=(2, 12))
+
+            prefs_card = tk.Frame(body, bg=theme.CARD, highlightthickness=1,
+                                  highlightbackground=theme.BORDER)
+            prefs_card.pack(fill="x", pady=(0, 14))
+            prefs_inner = tk.Frame(prefs_card, bg=theme.CARD)
+            prefs_inner.pack(fill="x", padx=14, pady=10)
+            tk.Label(prefs_inner, text="PREFERENCES",
+                     font=(theme.SANS_FAMILY, 7, "bold"),
+                     bg=theme.CARD, fg=theme.MUTED, anchor="w").pack(
+                fill="x", pady=(0, 6))
+            for key, label in (("ui_completion", "Command completion (dark overlay while typing)"),
+                               ("ui_animations", "UI animations (fades, slides, thinking dots)")):
+                row = tk.Frame(prefs_inner, bg=theme.CARD)
+                row.pack(fill="x", pady=3)
+                tk.Label(row, text=label, font=(theme.SANS_FAMILY, 9),
+                         bg=theme.CARD, fg=theme.TEXT, anchor="w").pack(
+                    side="left", fill="x", expand=True)
+                toggle = widgets.Toggle(row, initial=config.get_pref(key))
+                toggle.pack(side="right")
+                toggle.command = lambda k=key, t=toggle: config.set_pref(k, t.get())
 
             top = ttk.Frame(body)
             top.pack(fill="x", pady=(0, 12))
@@ -508,7 +560,8 @@ class App(tk.Tk):
                                    font=(theme.MONO_FAMILY, 9))
 
             def cmd_update(_event=None):
-                suggestion = command_suggestion(self.var_cmd.get())
+                suggestion = (command_suggestion(self.var_cmd.get())
+                              if config.get_pref("ui_completion") else None)
                 if suggestion:
                     cmd_suggest.config(text=f"→ {suggestion}   (Tab: accept)")
                     cmd_suggest.pack(fill="x", pady=(2, 0))
@@ -630,7 +683,8 @@ class App(tk.Tk):
     def _thinking_loop(self):
         if not self._thinking:
             return
-        self._thinking_dots = (self._thinking_dots + 1) % 4
+        self._thinking_dots = ((self._thinking_dots + 1) % 4
+                               if config.get_pref("ui_animations") else 0)
         dots = "." * self._thinking_dots
         try:
             self.chat_text.config(state="normal")

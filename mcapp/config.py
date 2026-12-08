@@ -36,6 +36,8 @@ DEFAULT_CONFIG = {
     "key_salt": None,
     "key_verifier": None,
     "last_logbook": None,
+    "ui_completion": True,
+    "ui_animations": True,
 }
 
 
@@ -92,6 +94,17 @@ def get_last_logbook():
     if path and Path(path).is_dir():
         return Path(path)
     return None
+
+
+def get_pref(key, default=True):
+    value = load_config().get(key, default)
+    return bool(value)
+
+
+def set_pref(key, value):
+    cfg = load_config()
+    cfg[key] = bool(value)
+    save_config(cfg)
 
 
 def _derive_key(passphrase, salt):
