@@ -1,23 +1,88 @@
-"""Dark theme for the application (ttk styles, colors, fonts)."""
+"""Futuristic dark theme for the application (ttk styles, colors, fonts, helpers)."""
 
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-BG = "#16181d"
-SURFACE = "#1d212a"
-CARD = "#232833"
-BORDER = "#2e3542"
-TEXT = "#e6e9ef"
-MUTED = "#9aa3b2"
-ACCENT = "#4f8cff"
-ACCENT_HOVER = "#6b9dff"
-DANGER = "#e05561"
-DANGER_HOVER = "#c74651"
-SUCCESS = "#3fb27f"
+BG = "#0b0e14"
+SURFACE = "#10141d"
+CARD = "#151a26"
+CARD_HOVER = "#1a2130"
+BORDER = "#242d3f"
+TEXT = "#e8f0ff"
+MUTED = "#7c8aa5"
+ACCENT = "#22d3ee"
+ACCENT_HOVER = "#5fe3f7"
+ACCENT_DIM = "#164e5c"
+ACCENT2 = "#8b5cf6"
+DANGER = "#f43f5e"
+DANGER_HOVER = "#d13052"
+SUCCESS = "#34d399"
+NAV_ACTIVE = "#182334"
 
 MONO_FAMILY = "DejaVu Sans Mono"
 SANS_FAMILY = "DejaVu Sans"
+
+
+def hex_to_rgb(color):
+    color = color.lstrip("#")
+    return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def gradient_banner(parent, painter=None, height=96):
+    """Horizontal neon gradient canvas (violet -> background)."""
+    canvas = tk.Canvas(parent, height=height, highlightthickness=0, bd=0, bg=BG)
+    c1, c2 = hex_to_rgb(ACCENT2), hex_to_rgb(BG)
+
+    def paint(_event=None):
+        canvas.delete("all")
+        width = canvas.winfo_width()
+        if width < 2:
+            return
+        step = 3
+        for x in range(0, width + step, step):
+            t = min(1.0, x / max(width - 1, 1))
+            color = "#%02x%02x%02x" % tuple(
+                int(a + (b - a) * t) for a, b in zip(c1, c2)
+            )
+            canvas.create_line(x, 0, x + step, height, fill=color)
+        if painter:
+            painter(canvas, width, height)
+
+    canvas.bind("<Configure>", paint)
+    return canvas
+
+
+def fade_in(window, steps=12, delay=22):
+    """Smooth window fade-in at startup."""
+    def step(i=0):
+        try:
+            window.attributes("-alpha", min(1.0, i / steps))
+        except tk.TclError:
+            return
+        if i < steps:
+            window.after(delay, step, i + 1)
+
+    try:
+        window.attributes("-alpha", 0.0)
+    except tk.TclError:
+        return
+    window.after(10, step)
+
+
+def slide_in(widget, start=26, steps=9, delay=12):
+    """Slide a placed widget slightly to its final position."""
+    def step(i=0):
+        try:
+            if i >= steps:
+                widget.place_configure(x=0)
+                return
+            widget.place_configure(x=int(start * (1 - i / steps)))
+            widget.after(delay, step, i + 1)
+        except tk.TclError:
+            return
+
+    step()
 
 
 def apply_theme(root):
@@ -64,27 +129,29 @@ def ttk_style(root):
     style.configure("TButton", background=CARD, foreground=TEXT,
                     padding=(12, 6), focusthickness=1, focuscolor=ACCENT)
     style.map("TButton",
-              background=[("disabled", BORDER), ("pressed", BORDER), ("active", BORDER)],
+              background=[("disabled", BORDER), ("pressed", BORDER), ("active", CARD_HOVER)],
               foreground=[("disabled", MUTED)])
-    style.configure("Accent.TButton", background=ACCENT, foreground="#ffffff",
-                    padding=(14, 7))
+    style.configure("Accent.TButton", background=ACCENT_DIM, foreground=ACCENT,
+                    padding=(14, 7), borderwidth=1, bordercolor=ACCENT)
     style.map("Accent.TButton",
               background=[("disabled", BORDER), ("pressed", ACCENT),
-                          ("active", ACCENT_HOVER)],
-              foreground=[("disabled", MUTED)])
-    style.configure("Danger.TButton", background=DANGER, foreground="#ffffff",
-                    padding=(14, 7))
+                          ("active", ACCENT)],
+              foreground=[("disabled", MUTED), ("active", "#04252b"),
+                          ("pressed", "#04252b")])
+    style.configure("Danger.TButton", background="#3a1420", foreground=DANGER,
+                    padding=(14, 7), borderwidth=1, bordercolor=DANGER)
     style.map("Danger.TButton",
               background=[("disabled", BORDER), ("pressed", DANGER),
-                          ("active", DANGER_HOVER)],
-              foreground=[("disabled", MUTED)])
+                          ("active", DANGER)],
+              foreground=[("disabled", MUTED), ("active", "#2b060e"),
+                          ("pressed", "#2b060e")])
 
     style.configure("TEntry", fieldbackground=SURFACE, foreground=TEXT,
-                    insertcolor=TEXT, bordercolor=BORDER, lightcolor=SURFACE,
+                    insertcolor=ACCENT, bordercolor=BORDER, lightcolor=SURFACE,
                     darkcolor=SURFACE, padding=6)
     style.map("TEntry", bordercolor=[("focus", ACCENT)])
     style.configure("TCombobox", fieldbackground=SURFACE, background=CARD,
-                    foreground=TEXT, arrowcolor=TEXT, bordercolor=BORDER,
+                    foreground=TEXT, arrowcolor=ACCENT, bordercolor=BORDER,
                     lightcolor=SURFACE, darkcolor=SURFACE, padding=5)
     style.map("TCombobox",
               fieldbackground=[("readonly", SURFACE)],
@@ -92,13 +159,13 @@ def ttk_style(root):
     root.option_add("*TCombobox*Listbox.background", CARD)
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
     root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
-    root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+    root.option_add("*TCombobox*Listbox.selectForeground", "#04252b")
 
     style.configure("Treeview", background=CARD, fieldbackground=CARD,
-                    foreground=TEXT, rowheight=26, borderwidth=0)
+                    foreground=TEXT, rowheight=27, borderwidth=0)
     style.map("Treeview",
-              background=[("selected", ACCENT)],
-              foreground=[("selected", "#ffffff")])
+              background=[("selected", ACCENT_DIM)],
+              foreground=[("selected", ACCENT)])
     style.configure("Treeview.Heading", background=SURFACE, foreground=MUTED,
                     borderwidth=0, font=(SANS_FAMILY, 9, "bold"))
     style.map("Treeview.Heading", background=[("active", SURFACE)])
@@ -117,5 +184,9 @@ def ttk_style(root):
         style.configure("TPanedwindow", sashthickness=6)
     except tk.TclError:
         pass
+
+    style.configure("Indeterminate.Horizontal.TProgressbar", background=ACCENT,
+                    troughcolor=SURFACE, bordercolor=SURFACE, lightcolor=ACCENT,
+                    darkcolor=ACCENT, thickness=4)
 
     return style

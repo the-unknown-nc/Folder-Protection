@@ -1,4 +1,4 @@
-"""Main graphical interface (Tkinter)."""
+"""Main graphical interface (Tkinter) — futuristic dark layout with animations."""
 
 import datetime as dt
 import subprocess
@@ -54,119 +54,246 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Logbooks & Projects")
-        self.geometry("1000x680")
-        self.minsize(880, 580)
+        self.geometry("1060x700")
+        self.minsize(920, 600)
         self.var_month = tk.StringVar(value=storage.month_name())
         self.ai = None
         self.ai_history = []
         self._pending_index = None
+        self._thinking = False
+        self._thinking_job = None
         theme.apply_theme(self)
-        self._build_menu()
+        self._build_sidebar()
+        self.content = tk.Frame(self, bg=theme.BG, highlightthickness=0)
+        self.content.pack(side="left", fill="both", expand=True)
+        theme.fade_in(self)
         self.show_home()
 
-    # ---------- infrastructure ----------
+    # ---------- sidebar ----------
 
-    def _build_menu(self):
-        menu = tk.Menu(self, bg=theme.CARD, fg=theme.TEXT, bd=0, relief="flat",
-                       activebackground=theme.ACCENT, activeforeground="#ffffff")
-        file_menu = tk.Menu(menu, tearoff=0, bg=theme.CARD, fg=theme.TEXT, bd=0,
-                            activebackground=theme.ACCENT, activeforeground="#ffffff")
-        file_menu.add_command(label="Home", command=self.show_home)
-        file_menu.add_command(label="Open data folder",
-                              command=lambda: open_in_file_manager(config.APP_DIR))
-        file_menu.add_separator()
-        file_menu.add_command(label="Exit", command=self.destroy)
-        menu.add_cascade(label="File", menu=file_menu)
+    def _build_sidebar(self):
+        bar = tk.Frame(self, bg=theme.SURFACE, width=214, highlightthickness=0)
+        bar.pack(side="right", fill="y")
+        bar.pack_propagate(False)
 
-        save_menu = tk.Menu(menu, tearoff=0, bg=theme.CARD, fg=theme.TEXT, bd=0,
-                            activebackground=theme.ACCENT, activeforeground="#ffffff")
-        save_menu.add_command(label="Create encrypted backup", command=self.do_backup)
-        menu.add_cascade(label="Backup", menu=save_menu)
+        logo = tk.Frame(bar, bg=theme.SURFACE)
+        logo.pack(fill="x", pady=(24, 22), padx=20)
+        tk.Label(logo, text="◈", font=(theme.SANS_FAMILY, 22),
+                 bg=theme.SURFACE, fg=theme.ACCENT).pack(side="left")
+        titles = tk.Frame(logo, bg=theme.SURFACE)
+        titles.pack(side="left", padx=(12, 0))
+        tk.Label(titles, text="LOGBOOKS", font=(theme.SANS_FAMILY, 13, "bold"),
+                 bg=theme.SURFACE, fg=theme.TEXT).pack(anchor="w")
+        tk.Label(titles, text="&  P R O J E C T S", font=(theme.SANS_FAMILY, 7),
+                 bg=theme.SURFACE, fg=theme.MUTED).pack(anchor="w")
 
-        admin_menu = tk.Menu(menu, tearoff=0, bg=theme.CARD, fg=theme.TEXT, bd=0,
-                             activebackground=theme.ACCENT, activeforeground="#ffffff")
-        admin_menu.add_command(label="Admin panel",
-                               command=lambda: adminpanel.AdminPanel(self))
-        menu.add_cascade(label="Admin", menu=admin_menu)
-        self.config(menu=menu)
+        tk.Frame(bar, bg=theme.BORDER, height=1).pack(fill="x", padx=16)
 
-    def _swap(self, builder):
-        for child in self.winfo_children():
-            if not isinstance(child, tk.Menu):
-                child.destroy()
-        container = ttk.Frame(self)
-        container.pack(fill="both", expand=True)
+        self.nav_buttons = {}
+        nav = [
+            ("home", "⌂   Home", self.show_home),
+            ("new_project", "＋   New project", self.show_new_project),
+            ("data", "⇄   Data folder",
+             lambda: open_in_file_manager(config.APP_DIR)),
+            ("backup", "⛁   Backup", self.do_backup),
+            ("admin", "⚿   Admin panel", lambda: adminpanel.AdminPanel(self)),
+        ]
+        for key, label, command in nav:
+            btn = tk.Label(bar, text=label, font=(theme.SANS_FAMILY, 11),
+                           bg=theme.SURFACE, fg=theme.MUTED, anchor="w",
+                           padx=26, pady=12, cursor="hand2")
+            btn.pack(fill="x")
+            btn.bind("<Button-1>", lambda _e, c=command: c())
+            btn.bind("<Enter>", lambda _e, b=btn: self._nav_hover(b))
+            btn.bind("<Leave>", lambda _e, b=btn: self._nav_restore(b))
+            self.nav_buttons[key] = btn
+
+        bottom = tk.Frame(bar, bg=theme.SURFACE)
+        bottom.pack(side="bottom", fill="x", pady=(0, 14))
+        tk.Frame(bottom, bg=theme.BORDER, height=1).pack(fill="x", padx=16, pady=(0, 12))
+        self.status_var = tk.StringVar(value="Ready")
+        self.status_label = tk.Label(bottom, textvariable=self.status_var,
+                                     font=(theme.SANS_FAMILY, 8),
+                                     bg=theme.SURFACE, fg=theme.MUTED, anchor="w",
+                                     padx=22)
+        self.status_label.pack(fill="x")
+        self.progress = ttk.Progressbar(bottom, mode="indeterminate", length=170,
+                                        style="Indeterminate.Horizontal.TProgressbar")
+        tk.Label(bottom, text="v1.1  ·  Kali Linux", font=(theme.SANS_FAMILY, 8),
+                 bg=theme.SURFACE, fg=theme.MUTED, anchor="w", padx=22).pack(
+            fill="x", pady=(10, 0))
+
+        exit_btn = tk.Label(bar, text="⏻   Exit", font=(theme.SANS_FAMILY, 11),
+                            bg=theme.SURFACE, fg=theme.MUTED, anchor="w",
+                            padx=26, pady=12, cursor="hand2")
+        exit_btn.pack(side="bottom", fill="x")
+        exit_btn.bind("<Button-1>", lambda _e: self.destroy())
+        exit_btn.bind("<Enter>", lambda _e: exit_btn.configure(fg=theme.DANGER))
+        exit_btn.bind("<Leave>", lambda _e: exit_btn.configure(fg=theme.MUTED))
+        self.exit_btn = exit_btn
+
+    def _nav_default(self, btn):
+        btn.configure(bg=theme.SURFACE, fg=theme.MUTED)
+
+    def _nav_hover(self, btn):
+        if btn["bg"] == theme.NAV_ACTIVE:
+            return
+        btn.configure(bg=theme.CARD_HOVER, fg=theme.TEXT)
+
+    def _nav_restore(self, btn):
+        if btn["bg"] == theme.NAV_ACTIVE:
+            btn.configure(fg=theme.ACCENT)
+        else:
+            self._nav_default(btn)
+
+    def _set_nav(self, key):
+        for name, btn in self.nav_buttons.items():
+            if name == key:
+                btn.configure(bg=theme.NAV_ACTIVE, fg=theme.ACCENT)
+            else:
+                self._nav_default(btn)
+
+    # ---------- status / progress ----------
+
+    def _set_status(self, text, busy=False):
+        self.status_var.set(text)
+        if busy:
+            self.progress.pack(fill="x", padx=20, pady=(6, 0))
+            self.progress.start(14)
+        else:
+            self.progress.stop()
+            self.progress.pack_forget()
+
+    # ---------- screen switching ----------
+
+    def _swap(self, builder, nav_key=None):
+        if nav_key:
+            self._set_nav(nav_key)
+        for child in self.content.winfo_children():
+            child.destroy()
+        container = tk.Frame(self.content, bg=theme.BG, highlightthickness=0)
+        container.place(relx=0, rely=0, relwidth=1, relheight=1)
         builder(container)
+        theme.slide_in(container)
 
     def _header(self, parent, title, subtitle=None, back_command=None):
-        bar = ttk.Frame(parent, style="Header.TFrame", padding=(20, 14))
+        bar = tk.Frame(parent, bg=theme.SURFACE, highlightthickness=0)
         bar.pack(fill="x")
-        box = ttk.Frame(bar, style="Header.TFrame")
+        inner = tk.Frame(bar, bg=theme.SURFACE)
+        inner.pack(fill="x", padx=20, pady=13)
+        box = tk.Frame(inner, bg=theme.SURFACE)
         box.pack(side="left")
-        ttk.Label(box, text=title, style="Header.TLabel").pack(anchor="w")
+        tk.Label(box, text=title, font=(theme.SANS_FAMILY, 13, "bold"),
+                 bg=theme.SURFACE, fg=theme.TEXT).pack(anchor="w")
         if subtitle:
-            ttk.Label(box, text=subtitle, style="HeaderMuted.TLabel").pack(anchor="w")
+            tk.Label(box, text=subtitle, font=(theme.SANS_FAMILY, 8),
+                     bg=theme.SURFACE, fg=theme.MUTED).pack(anchor="w")
         if back_command:
-            ttk.Button(bar, text="← Back", command=back_command).pack(side="right")
+            back = tk.Label(inner, text="←  Back", font=(theme.SANS_FAMILY, 10),
+                            bg=theme.SURFACE, fg=theme.ACCENT, cursor="hand2")
+            back.pack(side="right")
+            back.bind("<Button-1>", lambda _e: back_command())
+            back.bind("<Enter>", lambda _e: back.configure(fg=theme.ACCENT_HOVER))
+            back.bind("<Leave>", lambda _e: back.configure(fg=theme.ACCENT))
+        tk.Frame(parent, bg=theme.BORDER, height=1).pack(fill="x")
         return bar
 
-    def _body(self, container, padding=20):
+    def _body(self, container, padding=22):
         body = ttk.Frame(container, padding=padding)
         body.pack(fill="both", expand=True)
         return body
 
     def _form_card(self, body, title):
-        card = ttk.Frame(body, style="Card.TFrame", padding=24)
+        card = tk.Frame(body, bg=theme.CARD, highlightthickness=1,
+                        highlightbackground=theme.BORDER)
         card.pack(fill="both", expand=True)
-        ttk.Label(card, text=title, style="CardTitle.TLabel").pack(anchor="w", pady=(0, 14))
-        return card
+        inner = tk.Frame(card, bg=theme.CARD)
+        inner.pack(fill="both", expand=True, padx=26, pady=22)
+        tk.Label(inner, text=title, font=(theme.SANS_FAMILY, 11, "bold"),
+                 bg=theme.CARD, fg=theme.ACCENT).pack(anchor="w", pady=(0, 14))
+        return inner
 
     def _add_field(self, card, label, variable, secret=False):
-        row = ttk.Frame(card, style="Card.TFrame")
+        row = tk.Frame(card, bg=theme.CARD)
         row.pack(fill="x", pady=5)
-        ttk.Label(row, text=label, style="CardMuted.TLabel", width=18,
-                  anchor="w").pack(side="left")
+        tk.Label(row, text=label, font=(theme.SANS_FAMILY, 9),
+                 bg=theme.CARD, fg=theme.MUTED, width=18,
+                 anchor="w").pack(side="left")
         entry = ttk.Entry(row, textvariable=variable, show="•" if secret else "")
         entry.pack(side="left", fill="x", expand=True)
         return entry
+
+    def _card_list(self, parent, title, heading, button_label=None,
+                   button_command=None):
+        card = tk.Frame(parent, bg=theme.CARD, highlightthickness=1,
+                        highlightbackground=theme.BORDER)
+        card.pack(fill="both", expand=True)
+        inner = tk.Frame(card, bg=theme.CARD)
+        inner.pack(fill="both", expand=True, padx=14, pady=12)
+        head = tk.Frame(inner, bg=theme.CARD)
+        head.pack(fill="x", pady=(0, 8))
+        tk.Label(head, text=title, font=(theme.SANS_FAMILY, 9, "bold"),
+                 bg=theme.CARD, fg=theme.TEXT).pack(side="left")
+        if button_label:
+            ttk.Button(head, text=button_label, style="Accent.TButton",
+                       command=button_command).pack(side="right")
+        wrap = tk.Frame(inner, bg=theme.CARD)
+        wrap.pack(fill="both", expand=True)
+        tree = ttk.Treeview(wrap, columns=("name",), show="headings", height=11)
+        tree.heading("name", text=heading)
+        tree.column("name", anchor="w")
+        tree.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=tree.yview)
+        sb.pack(side="left", fill="y")
+        tree.configure(yscrollcommand=sb.set)
+        return inner, tree
 
     # ---------- home ----------
 
     def show_home(self):
         def build(container):
             storage.ensure_month()
-            self._header(container, "Logbooks & Projects",
-                         f"Workspace: {config.APP_DIR}")
+            self._header(container, "Home", f"Workspace: {config.APP_DIR}")
+
+            hero = theme.gradient_banner(container, painter=self._paint_hero)
+            hero.pack(fill="x")
+
             body = self._body(container)
 
+            month_projects = list(
+                storage.list_projects(config.APP_DIR / self.var_month.get()))
+            logbook_count = sum(len(storage.list_logbooks(p)) for p in month_projects)
+            chips = tk.Frame(body, bg=theme.BG)
+            chips.pack(fill="x", pady=(0, 16))
+            for value, label, color in (
+                (self.var_month.get().split()[0], "Current month", theme.ACCENT),
+                (len(month_projects), "Projects this month", theme.ACCENT2),
+                (logbook_count, "Logbooks this month", theme.SUCCESS),
+            ):
+                chip = tk.Frame(chips, bg=theme.CARD, highlightthickness=1,
+                                highlightbackground=theme.BORDER)
+                chip.pack(side="left", padx=(0, 12))
+                tk.Label(chip, text=str(value), font=(theme.SANS_FAMILY, 15, "bold"),
+                         bg=theme.CARD, fg=color).pack(padx=20, pady=(10, 0))
+                tk.Label(chip, text=label.upper(), font=(theme.SANS_FAMILY, 7),
+                         bg=theme.CARD, fg=theme.MUTED).pack(padx=20, pady=(0, 10))
+
             top = ttk.Frame(body)
-            top.pack(fill="x", pady=(0, 14))
+            top.pack(fill="x", pady=(0, 12))
             ttk.Label(top, text="Month:", style="Muted.TLabel").pack(side="left")
             months = [p.name for p in storage.list_months()]
             combo = ttk.Combobox(top, textvariable=self.var_month, values=months,
                                  state="readonly", width=18)
             combo.pack(side="left", padx=(8, 12))
             ttk.Button(top, text="Refresh", command=self.show_home).pack(side="left")
-            ttk.Button(top, text="＋ New project", style="Accent.TButton",
-                       command=self.show_new_project).pack(side="right")
 
-            card = ttk.Frame(body, style="Card.TFrame", padding=14)
-            card.pack(fill="both", expand=True)
-            ttk.Label(card, text=f"Projects — {self.var_month.get()}",
-                      style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
-            tree_wrap = ttk.Frame(card, style="Card.TFrame")
-            tree_wrap.pack(fill="both", expand=True)
-            tree = ttk.Treeview(tree_wrap, columns=("name",), show="headings", height=12)
-            tree.heading("name", text="Project")
-            tree.column("name", anchor="w")
-            tree.pack(side="left", fill="both", expand=True)
-            sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=tree.yview)
-            sb.pack(side="left", fill="y")
-            tree.configure(yscrollcommand=sb.set)
+            inner, tree = self._card_list(body, f"Projects — {self.var_month.get()}",
+                                          "Project")
 
             def refresh_tree(_event=None):
                 tree.delete(*tree.get_children())
-                for project in storage.list_projects(config.APP_DIR / self.var_month.get()):
+                current = storage.list_projects(config.APP_DIR / self.var_month.get())
+                for project in current:
                     tree.insert("", "end", values=(project.name,))
 
             combo.bind("<<ComboboxSelected>>", refresh_tree)
@@ -178,7 +305,17 @@ class App(tk.Tk):
             ttk.Button(actions, text="Open selected project", style="Accent.TButton",
                        command=lambda: self._open_project_tree(tree)).pack(side="right")
 
-        self._swap(build)
+        self._swap(build, nav_key="home")
+
+    def _paint_hero(self, canvas, width, height):
+        canvas.create_text(24, int(height * 0.38), anchor="w", fill=theme.TEXT,
+                           font=(theme.SANS_FAMILY, 15, "bold"),
+                           text="Welcome to your workspace")
+        canvas.create_text(24, int(height * 0.72), anchor="w", fill="#c9d4ea",
+                           font=(theme.SANS_FAMILY, 9),
+                           text="Projects, logbooks and attachments — organized by month, saved encrypted")
+        canvas.create_text(width - 26, int(height / 2), anchor="e", fill="#ffffff",
+                           font=(theme.SANS_FAMILY, 17), text="◈")
 
     def _open_project_tree(self, tree):
         selection = tree.selection()
@@ -196,7 +333,7 @@ class App(tk.Tk):
                          f"Will be created in {self.var_month.get()}",
                          back_command=self.show_home)
             body = self._body(container)
-            card = self._form_card(body, "Project information")
+            card = self._form_card(body, "PROJECT INFORMATION")
             variables = {
                 "Project name": tk.StringVar(),
                 "Start date": tk.StringVar(value=dt.date.today().isoformat()),
@@ -221,9 +358,9 @@ class App(tk.Tk):
                 self.show_project(project)
 
             ttk.Button(card, text="Create project", style="Accent.TButton",
-                       command=submit).pack(anchor="e", pady=(16, 0))
+                       command=submit).pack(anchor="e", pady=(18, 0))
 
-        self._swap(build)
+        self._swap(build, nav_key="new_project")
 
     def show_project(self, project_dir):
         project_dir = Path(project_dir)
@@ -234,35 +371,25 @@ class App(tk.Tk):
                          back_command=self.show_home)
             body = self._body(container)
 
-            info_card = ttk.Frame(body, style="Card.TFrame", padding=14)
+            info_card = tk.Frame(body, bg=theme.CARD, highlightthickness=1,
+                                 highlightbackground=theme.BORDER)
             info_card.pack(fill="x")
-            ttk.Label(info_card, text=f"{config.INFOS_FILENAME} (required)",
-                      style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
-            infos = tk.Text(info_card, height=6, wrap="word", bg=theme.CARD,
-                            fg=theme.TEXT, relief="flat", padx=12, pady=10,
+            info_inner = tk.Frame(info_card, bg=theme.CARD)
+            info_inner.pack(fill="x", padx=14, pady=12)
+            tk.Label(info_inner, text=f"{config.INFOS_FILENAME.upper()}  (REQUIRED)",
+                     font=(theme.SANS_FAMILY, 9, "bold"), bg=theme.CARD,
+                     fg=theme.ACCENT).pack(anchor="w", pady=(0, 8))
+            infos = tk.Text(info_inner, height=6, wrap="word", bg=theme.CARD,
+                            fg=theme.TEXT, relief="flat", padx=10, pady=8,
                             insertbackground=theme.TEXT, highlightthickness=0,
                             font=(theme.MONO_FAMILY, 9))
             infos.pack(fill="x")
             infos.insert("1.0", storage.read_infos(project_dir))
             infos.config(state="disabled")
 
-            card = ttk.Frame(body, style="Card.TFrame", padding=14)
-            card.pack(fill="both", expand=True, pady=(14, 0))
-            head = ttk.Frame(card, style="Card.TFrame")
-            head.pack(fill="x", pady=(0, 8))
-            ttk.Label(head, text="Logbooks", style="CardTitle.TLabel").pack(side="left")
-            ttk.Button(head, text="＋ New logbook", style="Accent.TButton",
-                       command=lambda: self.show_new_logbook(project_dir)).pack(side="right")
-
-            tree_wrap = ttk.Frame(card, style="Card.TFrame")
-            tree_wrap.pack(fill="both", expand=True)
-            tree = ttk.Treeview(tree_wrap, columns=("name",), show="headings", height=8)
-            tree.heading("name", text="Logbook")
-            tree.column("name", anchor="w")
-            tree.pack(side="left", fill="both", expand=True)
-            sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=tree.yview)
-            sb.pack(side="left", fill="y")
-            tree.configure(yscrollcommand=sb.set)
+            inner, tree = self._card_list(body, "LOGBOOKS", "Logbook",
+                                          button_label="＋ New logbook",
+                                          button_command=lambda: self.show_new_logbook(project_dir))
             for logbook in storage.list_logbooks(project_dir):
                 tree.insert("", "end", values=(logbook.name,))
             tree.bind("<Double-1>", lambda _e: self._open_logbook_tree(project_dir, tree))
@@ -282,7 +409,7 @@ class App(tk.Tk):
             ttk.Button(actions, text="Open folder",
                        command=lambda: open_in_file_manager(project_dir)).pack(side="right", padx=(0, 8))
 
-        self._swap(build)
+        self._swap(build, nav_key="home")
 
     def _open_logbook_tree(self, project_dir, tree):
         selection = tree.selection()
@@ -298,7 +425,7 @@ class App(tk.Tk):
             self._header(container, "New logbook", f"Project: {project_dir.name}",
                          back_command=lambda: self.show_project(project_dir))
             body = self._body(container)
-            card = self._form_card(body, "Logbook information")
+            card = self._form_card(body, "LOGBOOK INFORMATION")
             variables = {
                 "Name": tk.StringVar(),
                 "Description": tk.StringVar(),
@@ -324,9 +451,9 @@ class App(tk.Tk):
                 self.show_mc(logbook)
 
             ttk.Button(card, text="Create logbook", style="Accent.TButton",
-                       command=submit).pack(anchor="e", pady=(16, 0))
+                       command=submit).pack(anchor="e", pady=(18, 0))
 
-        self._swap(build)
+        self._swap(build, nav_key="home")
 
     def show_mc(self, logbook_dir):
         logbook_dir = Path(logbook_dir)
@@ -338,14 +465,18 @@ class App(tk.Tk):
             self._header(container, logbook_dir.name,
                          f"Logbook — {logbook_dir.parent.name}",
                          back_command=lambda: self.show_project(logbook_dir.parent))
-            body = self._body(container, padding=(20, 12))
+            body = self._body(container, padding=(20, 14))
             pane = ttk.PanedWindow(body, orient="horizontal")
             pane.pack(fill="both", expand=True)
 
-            left = ttk.Frame(pane, style="Card.TFrame", padding=12)
+            left = tk.Frame(pane, bg=theme.CARD, highlightthickness=1,
+                            highlightbackground=theme.BORDER)
             pane.add(left, weight=1)
-            ttk.Label(left, text="Files", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
-            tree_wrap = ttk.Frame(left, style="Card.TFrame")
+            left_inner = tk.Frame(left, bg=theme.CARD)
+            left_inner.pack(fill="both", expand=True, padx=12, pady=12)
+            tk.Label(left_inner, text="FILES", font=(theme.SANS_FAMILY, 9, "bold"),
+                     bg=theme.CARD, fg=theme.ACCENT).pack(anchor="w", pady=(0, 8))
+            tree_wrap = tk.Frame(left_inner, bg=theme.CARD)
             tree_wrap.pack(fill="both", expand=True)
             files_tree = ttk.Treeview(tree_wrap, columns=("path",), show="headings", height=12)
             files_tree.heading("path", text="File")
@@ -359,7 +490,8 @@ class App(tk.Tk):
                 files_tree.delete(*files_tree.get_children())
                 for path in sorted(logbook_dir.rglob("*")):
                     if path.is_file():
-                        files_tree.insert("", "end", values=(str(path.relative_to(logbook_dir)),))
+                        files_tree.insert("", "end",
+                                          values=(str(path.relative_to(logbook_dir)),))
 
             refresh_files()
 
@@ -377,38 +509,48 @@ class App(tk.Tk):
                     messagebox.showinfo("Attachment",
                                         "Automatic sorting done:\n" + "\n".join(added))
 
-            ttk.Button(left, text="＋ Attach files (auto-sort)", style="Accent.TButton",
-                       command=attach).pack(fill="x", pady=(10, 4))
-            ttk.Button(left, text="Open folder",
+            ttk.Button(left_inner, text="＋ Attach files (auto-sort)",
+                       style="Accent.TButton", command=attach).pack(fill="x", pady=(10, 4))
+            ttk.Button(left_inner, text="Open folder",
                        command=lambda: open_in_file_manager(logbook_dir)).pack(fill="x")
 
-            right = ttk.Frame(pane, style="Card.TFrame", padding=12)
+            right = tk.Frame(pane, bg=theme.CARD, highlightthickness=1,
+                             highlightbackground=theme.BORDER)
             pane.add(right, weight=2)
-            ttk.Label(right, text=f"AI assistant — {self.ai.model} (read-only)",
-                      style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
-            chat_wrap = ttk.Frame(right, style="Card.TFrame")
+            right_inner = tk.Frame(right, bg=theme.CARD)
+            right_inner.pack(fill="both", expand=True, padx=12, pady=12)
+            head = tk.Frame(right_inner, bg=theme.CARD)
+            head.pack(fill="x", pady=(0, 8))
+            tk.Label(head, text=f"AI ASSISTANT — {self.ai.model}",
+                     font=(theme.SANS_FAMILY, 9, "bold"),
+                     bg=theme.CARD, fg=theme.ACCENT).pack(side="left")
+            tk.Label(head, text="READ-ONLY", font=(theme.SANS_FAMILY, 7, "bold"),
+                     bg=theme.CARD, fg=theme.MUTED).pack(side="right")
+            chat_wrap = tk.Frame(right_inner, bg=theme.CARD)
             chat_wrap.pack(fill="both", expand=True)
             self.chat_text = tk.Text(chat_wrap, wrap="word", state="disabled",
                                      bg=theme.SURFACE, fg=theme.TEXT, relief="flat",
-                                     padx=14, pady=12, insertbackground=theme.TEXT,
-                                     highlightthickness=0,
+                                     padx=14, pady=12, insertbackground=theme.ACCENT,
+                                     highlightthickness=1,
+                                     highlightbackground=theme.BORDER,
                                      font=(theme.SANS_FAMILY, 10))
-            chat_sb = ttk.Scrollbar(chat_wrap, orient="vertical", command=self.chat_text.yview)
+            chat_sb = ttk.Scrollbar(chat_wrap, orient="vertical",
+                                    command=self.chat_text.yview)
             self.chat_text.pack(side="left", fill="both", expand=True)
             chat_sb.pack(side="left", fill="y")
             self.chat_text.configure(yscrollcommand=chat_sb.set)
-            self.chat_text.tag_configure("who", foreground=theme.MUTED,
-                                         font=(theme.SANS_FAMILY, 9, "bold"))
+            self.chat_text.tag_configure("who", foreground=theme.ACCENT,
+                                         font=(theme.SANS_FAMILY, 8, "bold"))
             self.chat_text.tag_configure("err", foreground=theme.DANGER)
             self.chat_text.tag_configure("muted", foreground=theme.MUTED)
 
-            entry_row = ttk.Frame(right, style="Card.TFrame")
+            entry_row = tk.Frame(right_inner, bg=theme.CARD)
             entry_row.pack(fill="x", pady=(10, 0))
             self.var_ai_entry = tk.StringVar()
             entry = ttk.Entry(entry_row, textvariable=self.var_ai_entry)
             entry.pack(side="left", fill="x", expand=True)
             entry.bind("<Return>", lambda _e: self._ai_send())
-            ttk.Button(entry_row, text="Send", style="Accent.TButton",
+            ttk.Button(entry_row, text="Send  ⏎", style="Accent.TButton",
                        command=self._ai_send).pack(side="left", padx=(8, 0))
 
             if not OllamaAI.available():
@@ -420,7 +562,7 @@ class App(tk.Tk):
                 self._chat_insert("You" if item["role"] == "user" else "AI",
                                   item["content"])
 
-        self._swap(build)
+        self._swap(build, nav_key="home")
 
     # ---------- AI chat ----------
 
@@ -448,10 +590,43 @@ class App(tk.Tk):
         self.ai_history.append({"role": "user", "content": text})
         self.chat_text.config(state="normal")
         self._pending_index = self.chat_text.index("end-1c")
-        self.chat_text.insert("end", "AI is thinking…\n\n", "muted")
+        self.chat_text.insert("end", "AI is thinking\n\n", "muted")
         self.chat_text.see("end")
         self.chat_text.config(state="disabled")
+        self._set_status("AI working…", busy=True)
+        self._start_thinking()
         threading.Thread(target=self._ai_worker, args=(text,), daemon=True).start()
+
+    def _start_thinking(self):
+        self._thinking = True
+        self._thinking_dots = 0
+        self._thinking_loop()
+
+    def _thinking_loop(self):
+        if not self._thinking:
+            return
+        self._thinking_dots = (self._thinking_dots + 1) % 4
+        dots = "." * self._thinking_dots
+        try:
+            self.chat_text.config(state="normal")
+            if self._pending_index:
+                self.chat_text.delete(self._pending_index, "end")
+            self.chat_text.insert("end", f"AI is thinking{dots}\n\n", "muted")
+            self.chat_text.see("end")
+            self.chat_text.config(state="disabled")
+        except tk.TclError:
+            self._thinking = False
+            return
+        self._thinking_job = self.after(380, self._thinking_loop)
+
+    def _stop_thinking(self):
+        self._thinking = False
+        if self._thinking_job:
+            try:
+                self.after_cancel(self._thinking_job)
+            except tk.TclError:
+                pass
+            self._thinking_job = None
 
     def _ai_worker(self, text):
         try:
@@ -465,6 +640,8 @@ class App(tk.Tk):
         self.after(0, lambda: self._ai_done(reply, tags))
 
     def _ai_done(self, reply, tags):
+        self._stop_thinking()
+        self._set_status("Ready")
         stamp = dt.datetime.now().strftime("%H:%M")
         self.chat_text.config(state="normal")
         if self._pending_index:
@@ -496,16 +673,31 @@ class App(tk.Tk):
             if key is None:
                 messagebox.showerror("Backup", "Wrong key.")
                 return
-        try:
-            dest, report = backup.create_backup(key)
-        except backup.BackupError as exc:
-            messagebox.showerror("Backup", str(exc))
-            return
-        messagebox.showinfo(
-            "Backup",
-            f"Encrypted backup created:\n{dest}\n\n"
-            f"{report['total_files']} files, integrity check: {report['verify']}",
-        )
+        self._set_status("Backing up…", busy=True)
+
+        def worker():
+            try:
+                dest, report = backup.create_backup(key)
+                message = (
+                    f"Encrypted backup created:\n{dest}\n\n"
+                    f"{report['total_files']} files, integrity check: {report['verify']}"
+                )
+
+                def done():
+                    self._set_status("Backup done")
+                    self.after(2500, lambda: self._set_status("Ready"))
+                    messagebox.showinfo("Backup", message)
+
+                self.after(0, done)
+            except backup.BackupError as exc:
+                def failed():
+                    self._set_status("Backup failed")
+                    self.after(2500, lambda: self._set_status("Ready"))
+                    messagebox.showerror("Backup", str(exc))
+
+                self.after(0, failed)
+
+        threading.Thread(target=worker, daemon=True).start()
 
 
 def main():
