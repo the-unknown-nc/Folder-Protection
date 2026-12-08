@@ -25,7 +25,7 @@ COMMANDS_FILENAME = "commandes.txt"
 CHAT_FILENAME = "ai_chat.md"
 MANIFEST_NAME = "manifest.json"
 
-DEFAULT_MODEL = "qwen3:4b"
+DEFAULT_MODEL = "huihui_ai/qwen3-abliterated:4b"
 OLLAMA_URL = "http://127.0.0.1:11434"
 PBKDF2_ITERATIONS = 480_000
 
@@ -35,6 +35,7 @@ DEFAULT_CONFIG = {
     "code_salt": None,
     "key_salt": None,
     "key_verifier": None,
+    "last_logbook": None,
 }
 
 
@@ -69,8 +70,8 @@ def set_code(code):
 
 def check_code(code):
     cfg = load_config()
-    if not cfg.get("code_hash"):
-        return False
+def has_save_key():
+    return bool(load_config().get("key_salt"))
     return secrets.compare_digest(cfg["code_hash"], _hash_secret(code, cfg["code_salt"]))
 
 
@@ -78,6 +79,19 @@ def randomize_code():
     code = f"{secrets.randbelow(1_000_000):06d}"
     set_code(code)
     return code
+
+
+def set_last_logbook(path):
+    cfg = load_config()
+    cfg["last_logbook"] = str(path)
+    save_config(cfg)
+
+
+def get_last_logbook():
+    path = load_config().get("last_logbook")
+    if path and Path(path).is_dir():
+        return Path(path)
+    return None
 
 
 def _derive_key(passphrase, salt):

@@ -7,47 +7,13 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import adminpanel, backup, config, sorter, storage, theme
+from . import adminpanel, backup, commands, config, sorter, storage, theme
 from .aiprovider import OllamaAI, AIError
+from .commands import COMMAND_SUGGESTIONS, command_suggestion
 
 
 def open_in_file_manager(path):
     subprocess.Popen(["xdg-open", str(path)])
-
-
-def append_chat(path, role, text):
-    who = "You" if role == "user" else "AI"
-    stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-    with open(path, "a", encoding="utf-8") as handle:
-        handle.write(f"\n## {who} — {stamp}\n{text}\n")
-
-
-def load_chat(path):
-    path = Path(path)
-    history = []
-    if not path.exists():
-        return history
-    role, buffer = None, []
-
-    def flush():
-        nonlocal role, buffer
-        if role:
-            content = "\n".join(buffer).strip()
-            if content:
-                history.append({"role": role, "content": content})
-        role, buffer = None, []
-
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("## You — "):
-            flush()
-            role = "user"
-        elif line.startswith("## AI — "):
-            flush()
-            role = "assistant"
-        elif role is not None:
-            buffer.append(line)
-    flush()
-    return history
 
 
 class App(tk.Tk):
@@ -260,6 +226,23 @@ class App(tk.Tk):
 
             body = self._body(container)
 
+            last = config.get_last_logbook()
+            if last:
+                rec = tk.Frame(body, bg=theme.CARD_HOVER, highlightthickness=1,
+                               highlightbackground=theme.ACCENT, cursor="hand2")
+                rec.pack(fill="x", pady=(0, 14))
+                rec_inner = tk.Frame(rec, bg=theme.CARD_HOVER)
+                rec_inner.pack(fill="x", padx=16, pady=10)
+                tk.Label(rec_inner, text="RECOMMENDED — LAST TOUCHED",
+                         font=(theme.SANS_FAMILY, 7, "bold"),
+                         bg=theme.CARD_HOVER, fg=theme.MUTED).pack(anchor="w")
+                tk.Label(rec_inner,
+                         text=f"{last.name}   —   {last.parent.name} / {last.parent.parent.name}",
+                         font=(theme.SANS_FAMILY, 11, "bold"),
+                         bg=theme.CARD_HOVER, fg=theme.ACCENT).pack(anchor="w")
+                for widget in (rec, rec_inner):
+                    widget.bind("<Button-1>", lambda _e: self.show_mc(last))
+
             month_projects = list(
                 storage.list_projects(config.APP_DIR / self.var_month.get()))
             logbook_count = sum(len(storage.list_logbooks(p)) for p in month_projects)
@@ -458,7 +441,8 @@ class App(tk.Tk):
     def show_mc(self, logbook_dir):
         logbook_dir = Path(logbook_dir)
         self.ai = OllamaAI(logbook_dir)
-        self.ai_history = load_chat(logbook_dir / config.CHAT_FILENAME)
+        config.set_last_logbook(logbook_dir)
+        self.ai_history = []  # in-session only: no chat is ever saved
         self._pending_index = None
 
         def build(container):
@@ -514,6 +498,51 @@ class App(tk.Tk):
             ttk.Button(left_inner, text="Open folder",
                        command=lambda: open_in_file_manager(logbook_dir)).pack(fill="x")
 
+            tk.Label(left_inner, text="COMMANDS", font=(theme.SANS_FAMILY, 9, "bold"),
+                     bg=theme.CARD, fg=theme.ACCENT).pack(anchor="w", pady=(14, 8))
+            self.var_cmd = tk.StringVar()
+            cmd_entry = ttk.Entry(left_inner, textvariable=self.var_cmd)
+            cmd_entry.pack(fill="x")
+            cmd_suggest = tk.Label(left_inner, text="", anchor="w", padx=10, pady=6,
+                                   bg=theme.CARD_HOVER, fg=theme.TEXT,
+                                   font=(theme.MONO_FAMILY, 9))
+
+            def cmd_update(_event=None):
+                suggestion = command_suggestion(self.var_cmd.get())
+                if suggestion:
+                    cmd_suggest.config(text=f"→ {suggestion}   (Tab: accept)")
+                    cmd_suggest.pack(fill="x", pady=(2, 0))
+                else:
+                    cmd_suggest.pack_forget()
+
+            def cmd_accept(_event=None):
+                suggestion = command_suggestion(self.var_cmd.get())
+                if suggestion:
+                    self.var_cmd.set(suggestion)
+                cmd_update()
+                return "break"
+
+            def cmd_add(_event=None):
+                command = self.var_cmd.get().strip()
+                if not command:
+                    return "break"
+                stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+                with open(logbook_dir / config.COMMANDS_FILENAME, "a",
+                          encoding="utf-8") as handle:
+                    handle.write(f"\n[{stamp}] {command}\n")
+                self.var_cmd.set("")
+                cmd_update()
+                refresh_files()
+                self._set_status("Command added to commandes.txt")
+                self.after(2500, lambda: self._set_status("Ready"))
+                return "break"
+
+            cmd_entry.bind("<KeyRelease>", cmd_update)
+            cmd_entry.bind("<Tab>", cmd_accept)
+            cmd_entry.bind("<Return>", cmd_add)
+            ttk.Button(left_inner, text="Add to commandes.txt",
+                       style="Accent.TButton", command=cmd_add).pack(fill="x", pady=(6, 0))
+
             right = tk.Frame(pane, bg=theme.CARD, highlightthickness=1,
                              highlightbackground=theme.BORDER)
             pane.add(right, weight=2)
@@ -558,9 +587,6 @@ class App(tk.Tk):
                     f"Ollama is not reachable on {config.OLLAMA_URL}.\n"
                     f"Start it with: ollama serve   then: ollama pull {self.ai.model}"
                 )
-            for item in self.ai_history:
-                self._chat_insert("You" if item["role"] == "user" else "AI",
-                                  item["content"])
 
         self._swap(build, nav_key="home")
 
@@ -586,7 +612,6 @@ class App(tk.Tk):
             return
         self.var_ai_entry.set("")
         self._chat_insert("You", text)
-        append_chat(self.ai.base_dir / config.CHAT_FILENAME, "user", text)
         self.ai_history.append({"role": "user", "content": text})
         self.chat_text.config(state="normal")
         self._pending_index = self.chat_text.index("end-1c")
@@ -650,7 +675,6 @@ class App(tk.Tk):
         self.chat_text.insert("end", f"{reply}\n\n", tags)
         self.chat_text.see("end")
         self.chat_text.config(state="disabled")
-        append_chat(self.ai.base_dir / config.CHAT_FILENAME, "assistant", reply)
 
     # ---------- backup ----------
 
@@ -700,8 +724,14 @@ class App(tk.Tk):
         threading.Thread(target=worker, daemon=True).start()
 
 
-def main():
+def main(mode=None):
     storage.ensure_month()
     config.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    from .launchers import ensure_launchers
+    ensure_launchers()
     app = App()
+    if mode == "create":
+        app.show_new_project()
+    elif mode == "select":
+        app.show_home()
     app.mainloop()

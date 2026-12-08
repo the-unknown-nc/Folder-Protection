@@ -8,6 +8,7 @@ from . import config
 
 CATEGORIES = {
     "images": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".tiff", ".ico"},
+    "audio": {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".wma", ".opus", ".mid", ".midi"},
     "video": {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v"},
     "scripts": {".py", ".sh", ".bash", ".js", ".ts", ".pl", ".rb", ".ps1", ".lua", ".php"},
     "commandes": {".txt", ".log"},

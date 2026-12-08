@@ -5,6 +5,7 @@ working directory. Web access is direct: if a site refuses, the returned
 message states that the site blocked it, not the script.
 """
 
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -17,7 +18,7 @@ class AIError(Exception):
     pass
 
 
-TOOL_RE = re.compile(r"\[(LIST|READ|WEB)\s*:\s*([^\]]+)\]", re.IGNORECASE)
+TOOL_RE = re.compile(r"\[(LIST|READ|WEB|FIND|DATE)\s*:\s*([^\]]+)\]", re.IGNORECASE)
 
 SYSTEM_PROMPT = """You are an assistant integrated into a logbook and project management application.
 Strict rules:
@@ -25,6 +26,8 @@ Strict rules:
 - To inspect the working directory, emit one command on its own line:
   [LIST:relative_path] to list a directory
   [READ:relative_path] to read a text file
+  [FIND:query] to find files or folders whose name contains the query
+  [DATE:YYYY-MM-DD] to find files dated on that day
 - To browse the web, emit: [WEB:https://example.com]
 - After emitting commands, stop and wait for the results; they will be returned
   between <result> tags. Never invent them.
@@ -33,6 +36,7 @@ Strict rules:
 MAX_READ_SIZE = 200_000
 MAX_FILE_CHARS = 8_000
 MAX_WEB_CHARS = 6_000
+MAX_RESULTS = 60
 
 def strip_think(text):
     """Remove <think reasoning blocks (and unclosed leftovers)."""
@@ -97,6 +101,43 @@ class OllamaAI:
         except OSError as exc:
             return f"Cannot read file: {exc}"
 
+    def _tool_find(self, raw):
+        query = raw.strip().lower()
+        if not query:
+            return "Empty search query."
+        matches = []
+        for path in sorted(self.base_dir.rglob("*")):
+            if query in path.name.lower():
+                rel = path.relative_to(self.base_dir)
+                matches.append(("[D] " if path.is_dir() else "[F] ") + str(rel))
+                if len(matches) >= MAX_RESULTS:
+                    break
+        if not matches:
+            return f"No file or folder matching '{raw.strip()}' found."
+        return "\n".join(matches)
+
+    def _tool_date(self, raw):
+        try:
+            day = dt.date.fromisoformat(raw.strip())
+        except ValueError:
+            return "Invalid date format: use YYYY-MM-DD."
+        matches = []
+        for path in sorted(self.base_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            try:
+                mtime = dt.date.fromtimestamp(path.stat().st_mtime)
+            except OSError:
+                continue
+            if mtime == day:
+                rel = path.relative_to(self.base_dir)
+                matches.append(str(rel))
+                if len(matches) >= MAX_RESULTS:
+                    break
+        if not matches:
+            return f"No file dated {day.isoformat()} found."
+        return "\n".join(matches)
+
     def _tool_web(self, raw):
         url = raw.strip()
         if not url.startswith(("http://", "https://")):
@@ -129,6 +170,10 @@ class OllamaAI:
                     result = self._tool_list(argument)
                 elif name.upper() == "READ":
                     result = self._tool_read(argument)
+                elif name.upper() == "FIND":
+                    result = self._tool_find(argument)
+                elif name.upper() == "DATE":
+                    result = self._tool_date(argument)
                 else:
                     result = self._tool_web(argument)
             except AIError as exc:
