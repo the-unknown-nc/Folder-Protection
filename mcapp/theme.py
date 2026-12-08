@@ -2,6 +2,7 @@
 
 import tkinter as tk
 from tkinter import font as tkfont
+from tkinter import ttk
 
 BG = "#16181d"
 SURFACE = "#1d212a"
